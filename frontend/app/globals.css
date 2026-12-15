@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: #000000;
+  --color-background-alt: #0b0b0d;
+  --color-surface: #141519;
+  --color-foreground: #ffffff;
+  --color-muted: #a0a0a0;
+  --color-accent: #f47521;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2a2b31;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3a3b41;
+}
+
+/* Citation highlight inside the PDF text layer (translucent orange/amber). */
+mark.citation-highlight {
+  background-color: rgba(244, 117, 33, 0.35);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
