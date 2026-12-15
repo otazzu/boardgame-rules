@@ -7,7 +7,7 @@ API for the boardgame-rules assistant (FastAPI + uv).
 Serves the game catalog, original PDFs and covers from local `data/`
 folders so the frontend catalog and PDF viewer work end to end.
 Conversation endpoints are stubs; PostgreSQL + pgvector + LLM stages
-come next (see `../backend.md`).
+come next.
 
 ## Setup
 
