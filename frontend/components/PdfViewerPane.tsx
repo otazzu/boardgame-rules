@@ -85,11 +85,14 @@ export default function PdfViewerPane({
   // the cited page without a cascading effect.
   const [syncedCitation, setSyncedCitation] =
     useState<ActiveCitation | null>(null);
+  /** Pending scroll target; the nonce lets the same page re-scroll. */
+  const [scrollReq, setScrollReq] = useState({ page: 1, nonce: 0 });
   if (activeCitation !== syncedCitation) {
     setSyncedCitation(activeCitation);
     if (activeCitation) {
       setPageNumber(activeCitation.page);
       setPageInput(String(activeCitation.page));
+      setScrollReq((prev) => ({ page: activeCitation.page, nonce: prev.nonce + 1 }));
     }
   }
 
@@ -105,10 +108,10 @@ export default function PdfViewerPane({
     return () => observer.disconnect();
   }, []);
 
-  // Citation click: scroll smoothly to the cited page (DOM-only effect).
+  // Smooth-scroll to the requested page (buttons, editable indicator
+  // or citation click). DOM-only effect: no state writes here.
   useEffect(() => {
-    if (!activeCitation) return;
-    const target = `pdf-page-${activeCitation.page}`;
+    const target = `pdf-page-${scrollReq.page}`;
     let attempts = 0;
     const tryScroll = () => {
       const el = document.getElementById(target);
@@ -119,7 +122,7 @@ export default function PdfViewerPane({
       }
     };
     requestAnimationFrame(tryScroll);
-  }, [activeCitation]);
+  }, [scrollReq]);
 
   const highlightRenderer = useMemo(
     () =>
@@ -146,9 +149,7 @@ export default function PdfViewerPane({
     e.preventDefault();
     const parsed = Number.parseInt(pageInput, 10);
     if (Number.isFinite(parsed) && numPages > 0) {
-      const clamped = Math.min(numPages, Math.max(1, parsed));
-      setPageNumber(clamped);
-      setPageInput(String(clamped));
+      goToPage(parsed);
     } else {
       setPageInput(String(pageNumber));
     }
@@ -159,6 +160,7 @@ export default function PdfViewerPane({
     const clamped = Math.min(numPages, Math.max(1, next));
     setPageNumber(clamped);
     setPageInput(String(clamped));
+    setScrollReq((prev) => ({ page: clamped, nonce: prev.nonce + 1 }));
   }
 
   const controlButton =

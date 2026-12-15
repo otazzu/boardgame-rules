@@ -78,10 +78,15 @@ export default function GameRoom({ gameId }: { gameId: string }) {
         <div className="flex min-w-0 items-center gap-3">
           <Link
             href="/"
-            className="flex shrink-0 items-center gap-1.5 text-sm text-muted transition-colors hover:text-white"
+            className="group flex shrink-0 items-center gap-2 rounded-full border border-white/15 bg-background/60 py-1.5 pr-3.5 pl-2.5 text-sm text-white transition-colors hover:border-accent hover:bg-accent/10 hover:text-accent"
             aria-label="Volver al catálogo"
           >
-            <span aria-hidden="true">←</span>
+            <span
+              aria-hidden="true"
+              className="flex h-6 w-6 items-center justify-center rounded-full bg-white/10 text-base leading-none transition-colors group-hover:bg-accent/20"
+            >
+              ←
+            </span>
             <Brand compact />
           </Link>
           <span className="hidden h-5 w-px bg-white/10 sm:block" aria-hidden="true" />
