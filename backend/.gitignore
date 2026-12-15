@@ -1,0 +1,13 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Local secrets (create your own from .env.example)
+.env
+.env.local
+
+# Copyrighted rulebook PDFs and cover art stay local, never committed
+data/rulebooks/*.pdf
+data/covers/*
+!data/covers/.gitkeep

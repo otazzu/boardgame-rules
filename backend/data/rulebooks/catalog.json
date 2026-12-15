@@ -1,0 +1,72 @@
+[
+  {
+    "slug": "bang",
+    "title": "BANG!",
+    "description": "Juego de cartas del salvaje oeste: sheriff, forajidos y renegados se enfrentan a golpe de BANG.",
+    "pdf_filename": "bang.pdf",
+    "cover_filename": "bang.jpg"
+  },
+  {
+    "slug": "bloodborne",
+    "title": "Bloodborne: The Board Game",
+    "description": "Cazadores contra bestias en Yharnam: juego cooperativo-competitivo con cartas y dados.",
+    "pdf_filename": "bloodborne.pdf",
+    "cover_filename": "bloodborne.jpg"
+  },
+  {
+    "slug": "catan",
+    "title": "Catan",
+    "description": "El clásico de colonización: comercia con recursos, construye asentamientos y domina la isla.",
+    "pdf_filename": "catan.pdf",
+    "cover_filename": "catan.jpg"
+  },
+  {
+    "slug": "dark-souls",
+    "title": "Dark Souls: The Board Game",
+    "description": "Juego cooperativo de exploración de mazmorras y combates exigentes en el universo de Dark Souls.",
+    "pdf_filename": "dark-souls.pdf",
+    "cover_filename": "dark-souls.jpg"
+  },
+  {
+    "slug": "dixit",
+    "title": "Dixit",
+    "description": "Juego de narración e imaginación con cartas ilustradas: da una pista y evita ser demasiado obvio.",
+    "pdf_filename": "dixit.pdf",
+    "cover_filename": "dixit.jpg"
+  },
+  {
+    "slug": "hamster-gangster",
+    "title": "Hamster Gangster",
+    "description": "Hámsteres mafiosos y atracos de zanahorias en un juego de cartas rápido y humorístico.",
+    "pdf_filename": "hamster-gangster.pdf",
+    "cover_filename": "hamster-gangster.png"
+  },
+  {
+    "slug": "mysterium",
+    "title": "Mysterium",
+    "description": "Un fantasma guía a los médiums con visiones oníricas para resolver su propio asesinato.",
+    "pdf_filename": "mysterium.pdf",
+    "cover_filename": "mysterium.png"
+  },
+  {
+    "slug": "pandemic",
+    "title": "Pandemic",
+    "description": "Cooperativo de gestión de brotes: viaja, trata enfermedades y descubre las cuatro curas.",
+    "pdf_filename": "pandemic.pdf",
+    "cover_filename": "pandemic.jpg"
+  },
+  {
+    "slug": "stella",
+    "title": "Stella: Dixit Universe",
+    "description": "Juego de asociación de palabras en el universo Dixit: apuesta por las cartas que comparten pista.",
+    "pdf_filename": "stella.pdf",
+    "cover_filename": "stella.jpg"
+  },
+  {
+    "slug": "sushi-go",
+    "title": "Sushi Go!",
+    "description": "Draft de cartas rápido: combina sushi, wasabi y postres para conseguir la mejor puntuación.",
+    "pdf_filename": "sushi-go.pdf",
+    "cover_filename": "sushi-go.jpg"
+  }
+]
