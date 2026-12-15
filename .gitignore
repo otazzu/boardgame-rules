@@ -1,3 +1,7 @@
 .venv
 .env
 .atl
+
+# Local-only planning docs (not part of the repo)
+backend.md
+frontend.md
