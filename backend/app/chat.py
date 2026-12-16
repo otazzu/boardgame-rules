@@ -207,6 +207,12 @@ def chat_stream(
                     yield from emit_citation(citation)
             elif cls == "Finish":
                 stats["final_citations"] = len(event.final_citations)
+                stats["stop_reason"] = event.stop_reason
+                stats["event_types"] = dict(getattr(event, "event_types", {}) or {})
+                stats["block_types"] = list(getattr(event, "block_types", []) or [])
+                stats["final_text_chars"] = int(
+                    getattr(event, "final_text_chars", 0) or 0
+                )
                 if event.stop_reason == "refusal":
                     refusal = True
                 else:
@@ -235,12 +241,14 @@ def chat_stream(
     if not released:
         log.warning(
             "stream gate discarded answer for %s: %s (delta_citations=%s unresolved=%s "
-            "final_citations=%s chunks=%s best_cosine=%s)",
+            "final_citations=%s stop_reason=%s block_types=%s chunks=%s best_cosine=%s)",
             game_id,
             "".join(answer_parts)[:200] or "(vacio)",
             stats["delta_citations"],
             stats["unresolved"],
             stats["final_citations"],
+            stats.get("stop_reason"),
+            stats.get("block_types"),
             len(search_blocks),
             getattr(result, "best_cosine", None),
         )

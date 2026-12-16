@@ -9,7 +9,7 @@ so none are sent.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import anthropic
 
@@ -57,6 +57,12 @@ class Finish:
     stop_reason: str | None
     usage: dict
     final_citations: list[dict]
+    # Diagnostics: distinguish "the model produced no text at all" (e.g. a
+    # thinking block consumed max_tokens, or an empty block) from "the model
+    # wrote text without citing it".
+    event_types: dict = field(default_factory=dict)
+    block_types: list[str] = field(default_factory=list)
+    final_text_chars: int = 0
 
 
 class AnthropicClient:
@@ -95,6 +101,8 @@ class AnthropicClient:
     # -- cited streaming answer -------------------------------------------
 
     def answer_stream(self, system: list[dict], messages: list[dict]):
+        event_types: dict[str, int] = {}
+        block_types: list[str] = []
         with self.client.messages.stream(
             model=self.model,
             max_tokens=config.ANSWER_MAX_TOKENS,
@@ -102,7 +110,13 @@ class AnthropicClient:
             messages=messages,
         ) as stream:
             for event in stream:
-                if getattr(event, "type", "") == "content_block_delta":
+                event_type = getattr(event, "type", "")
+                event_types[event_type] = event_types.get(event_type, 0) + 1
+                if event_type == "content_block_start":
+                    block_types.append(
+                        getattr(event.content_block, "type", "unknown")
+                    )
+                if event_type == "content_block_delta":
                     delta = event.delta
                     if getattr(delta, "type", "") == "text_delta":
                         yield TextDelta(delta.text)
@@ -140,6 +154,13 @@ class AnthropicClient:
                 "output_tokens": getattr(usage, "output_tokens", 0),
             },
             final_citations=self._extract_citations(final),
+            event_types=event_types,
+            block_types=block_types,
+            final_text_chars=sum(
+                len(getattr(block, "text", "") or "")
+                for block in (final.content or [])
+                if getattr(block, "type", "") == "text"
+            ),
         )
 
     # -- helpers ----------------------------------------------------------

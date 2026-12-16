@@ -174,8 +174,31 @@ def test_discarded_answer_is_persisted_for_diagnosis():
     detail = dict(store.security_details)["no_citation"]
     payload = _json.loads(detail)
     assert payload["draft"] == "respuesta sin citar."
-    assert payload["stats"] == {"delta_citations": 0, "unresolved": 0, "final_citations": 0}
+    assert payload["stats"]["delta_citations"] == 0
+    assert payload["stats"]["unresolved"] == 0
+    assert payload["stats"]["final_citations"] == 0
+    assert payload["stats"]["stop_reason"] == "end_turn"
     assert payload["chunks"] == 1
+
+
+def test_discard_diagnostics_record_stop_reason_and_block_types():
+    """Separate 'no text at all' (thinking/max_tokens) from 'text, no citation'."""
+    events = [
+        Finish(
+            "max_tokens",
+            {},
+            [],
+            event_types={"content_block_start": 1, "content_block_delta": 3},
+            block_types=["thinking"],
+            final_text_chars=0,
+        )
+    ]
+    _, store, _ = run(events=events)
+    payload = json.loads(dict(store.security_details)["no_citation"])
+    assert payload["stats"]["stop_reason"] == "max_tokens"
+    assert payload["stats"]["block_types"] == ["thinking"]
+    assert payload["stats"]["final_text_chars"] == 0
+    assert payload["stats"]["event_types"]["content_block_delta"] == 3
 
 
 def test_rate_limited_is_rejected_without_persisting():

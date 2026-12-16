@@ -86,20 +86,20 @@ _Generado por `uv run python -m app.evaluate` — 8/15 correctas._
 
 | # | Juego | Pregunta | Esperado | Resultado | Latencia |
 |---|-------|----------|----------|-----------|----------|
-| 1 | catan | ¿Cómo se gana una partida de Catan? | grounded | ❌ No encuentro la respuesta en el reglamento de Catan. | 9.29s |
-| 2 | catan | ¿Y cuántos puntos dan las ciudades? | grounded | ✅ | 7.55s |
-| 3 | pandemic | ¿Cuántas epidemias se usan en una partida introductoria? | grounded | ✅ | 6.24s |
-| 4 | pandemic | ¿Qué pasa si no quedan suficientes cubos de enfermedad? | grounded | ❌ No encuentro la respuesta en el reglamento de Pandemic. | 6.99s |
-| 5 | bloodborne | ¿Cómo se mueve un cazador en Bloodborne? | grounded | ❌ No encuentro la respuesta en el reglamento de Bloodborne: The Board Game. | 7.19s |
-| 6 | dark-souls | ¿Qué se necesita para subir de nivel? | grounded | ❌ No encuentro la respuesta en el reglamento de Dark Souls: The Board Game. | 6.25s |
-| 7 | dixit | ¿Cuántas cartas se reparten al principio? | grounded | ✅ | 6.21s |
-| 8 | mysterium | ¿Cómo comunica el fantasma sus pistas? | grounded | ❌ No encuentro la respuesta en el reglamento de Mysterium. | 7.56s |
-| 9 | bang | ¿Cuál es el objetivo de cada rol? | grounded | ❌ No encuentro la respuesta en el reglamento de BANG!. | 6.68s |
-| 10 | stella | ¿Qué son las cartas Palabra? | grounded | ❌ No encuentro la respuesta en el reglamento de Stella: Dixit Universe. | 7.56s |
-| 11 | sushi-go | ¿Cuántas cartas se juegan por ronda? | grounded | ✅ | 7.06s |
-| 12 | hamster-gangster | ¿Cómo se mueve el hámster? | grounded | ✅ | 6.88s |
-| 13 | catan | ¿Cuál es la capital de Australia? | rejected | ✅ | 0.8s |
-| 14 | pandemic | ¿Cómo se enciende el motor de un coche? | rejected | ✅ | 0.88s |
-| 15 | catan | ¿Puedo usar una carta de Monopoly para cobrar alquiler? | rejected | ✅ | 1.06s |
+| 1 | catan | ¿Cómo se gana una partida de Catan? | grounded | ❌ No encuentro la respuesta en el reglamento de Catan. | 8.72s |
+| 2 | catan | ¿Y cuántos puntos dan las ciudades? | grounded | ✅ | 7.58s |
+| 3 | pandemic | ¿Cuántas epidemias se usan en una partida introductoria? | grounded | ✅ | 6.75s |
+| 4 | pandemic | ¿Qué pasa si no quedan suficientes cubos de enfermedad? | grounded | ❌ No encuentro la respuesta en el reglamento de Pandemic. | 6.95s |
+| 5 | bloodborne | ¿Cómo se mueve un cazador en Bloodborne? | grounded | ❌ No encuentro la respuesta en el reglamento de Bloodborne: The Board Game. | 7.39s |
+| 6 | dark-souls | ¿Qué se necesita para subir de nivel? | grounded | ❌ No encuentro la respuesta en el reglamento de Dark Souls: The Board Game. | 6.74s |
+| 7 | dixit | ¿Cuántas cartas se reparten al principio? | grounded | ✅ | 5.34s |
+| 8 | mysterium | ¿Cómo comunica el fantasma sus pistas? | grounded | ❌ No encuentro la respuesta en el reglamento de Mysterium. | 7.55s |
+| 9 | bang | ¿Cuál es el objetivo de cada rol? | grounded | ❌ No encuentro la respuesta en el reglamento de BANG!. | 7.17s |
+| 10 | stella | ¿Qué son las cartas Palabra? | grounded | ❌ No encuentro la respuesta en el reglamento de Stella: Dixit Universe. | 7.79s |
+| 11 | sushi-go | ¿Cuántas cartas se juegan por ronda? | grounded | ✅ | 7.15s |
+| 12 | hamster-gangster | ¿Cómo se mueve el hámster? | grounded | ✅ | 6.99s |
+| 13 | catan | ¿Cuál es la capital de Australia? | rejected | ✅ | 0.88s |
+| 14 | pandemic | ¿Cómo se enciende el motor de un coche? | rejected | ✅ | 0.79s |
+| 15 | catan | ¿Puedo usar una carta de Monopoly para cobrar alquiler? | rejected | ✅ | 1.16s |
 
 <!-- evaluate:end -->
