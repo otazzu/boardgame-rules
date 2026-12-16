@@ -2,12 +2,27 @@
 
 API for the boardgame-rules assistant (FastAPI + uv).
 
-## Stage 1 — catalog & PDF preview
+## Stage 3 — LLM chat with verifiable citations & layered security
 
-Serves the game catalog, original PDFs and covers from local `data/`
-folders so the frontend catalog and PDF viewer work end to end.
-Conversation endpoints are stubs; PostgreSQL + pgvector + LLM stages
-come next.
+`POST /api/chat` streams a cited answer (SSE) using `claude-haiku-5-5`.
+Defense in depth, in order: rate limiting (per `X-Session-ID` + IP) →
+prefilter (structured output) → retrieval threshold gate → blinded system
+prompt → stream gate (buffer until a valid citation arrives) → session
+isolation (history is rebuilt server-side; the client may only send
+`game_id`, `conversation_id`, `message`).
+
+- SSE events: `meta`, `delta`, `citation`, `fallback`, `done`.
+- Each retrieved chunk is sent as a `search_result` block with
+  `citations: {"enabled": true}`; returned citations are resolved back to
+  the exact page + quoted text via `search_result_index` +
+  `start_block_index`/`end_block_index`.
+- Prompt caching: `cache_control: {"type":"ephemeral"}` on the static
+  system + glossary prefix; `input_tokens` / `cache_creation_input_tokens`
+  / `cache_read_input_tokens` are logged per request.
+- Blocked attempts (manipulation, refusal, no-citation) are logged in the
+  `security_events` table; blocked messages are stored with
+  `status = "blocked"` and never enter the LLM context.
+- `claude-haiku-5-5` gets no `temperature`/`top_p`/`top_k`.
 
 ## Stage 2 — persistence & hybrid retrieval
 
@@ -35,9 +50,17 @@ come next.
 ```
 DATABASE_URL=postgresql://boardgame:boardgame@localhost:5432/boardgame
 OPENAI_API_KEY=<your OpenAI key>          # embeddings: ingest + retrieval
-ANTHROPIC_API_KEY=<your Anthropic key>    # chat generation (stage 3)
+ANTHROPIC_API_KEY=<your Anthropic key>    # prefilter + generation
 MIN_SIMILARITY_THRESHOLD=0.30             # optional
+RATE_LIMIT_WINDOW_SECONDS=60              # optional
+RATE_LIMIT_MAX_MESSAGES=20                # optional
 ```
+
+## Evaluation
+
+`uv run python -m app.evaluate` runs 15 questions (proper nouns,
+follow-ups, unanswerable) through the real pipeline and writes a
+per-page citation accuracy table into this README.
 
 ## Setup
 
@@ -45,6 +68,8 @@ MIN_SIMILARITY_THRESHOLD=0.30             # optional
 cd backend
 uv sync --python 3.12          # creates .venv and installs deps
 cp .env.example .env           # fill in the API keys when required
+docker compose up -d           # PostgreSQL 17 + pgvector
+uv run python -m app.ingest    # index the rulebooks (embeddings)
 uv run uvicorn app.main:app --port 8000
 ```
 
