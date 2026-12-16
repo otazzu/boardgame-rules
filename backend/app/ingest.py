@@ -13,9 +13,11 @@ filters (and logs) suspicious hidden text before indexing.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import logging
+import re
 import statistics
 import sys
 from dataclasses import dataclass, field
@@ -36,7 +38,59 @@ MAX_CHUNK_PAGES = 2  # a chunk never spans more than two pages
 # --- hidden-text policy (backend.md seguridad de ingesta) ---
 TINY_FONT_PT = 4.0
 BOUNDS_TOLERANCE_PT = 1.0
-WHITE = 0xFFFFFF  # typical rulebook background colour
+
+# PostgreSQL text/jsonb columns reject NUL (0x00) bytes, and PDFs often
+# encode bullet glyphs as U+0000. Control characters are stripped at the
+# extraction boundary so no INSERT can ever see them; \t, \n and \r are
+# kept (the whitespace normaliser handles them afterwards).
+CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+# Invisible text = glyphs whose colour matches the page behind them.
+# Modern rulebooks put WHITE text on DARK panels, so a light colour alone
+# proves nothing: the page is rendered once per page and the pixels
+# behind the span are compared with the glyph colour instead.
+LIGHT_COLOUR_MIN = 0xE0  # per channel: glyphs this light can vanish on white
+RENDER_DPI = 72  # 1 px per pt, so span bboxes map directly to pixels
+CONTRAST_MIN_DIFF = 24  # per-channel difference that counts as visible
+
+
+def sanitize_text(text: str) -> str:
+    """Remove control characters PostgreSQL cannot store (NUL included)."""
+    return CONTROL_CHARS.sub("", text)
+
+
+def _rgb(color: int) -> tuple[int, int, int]:
+    return ((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF)
+
+
+def _is_light_colour(color: int) -> bool:
+    """Light glyphs are the only ones that can vanish on a white page."""
+    r, g, b = _rgb(color)
+    return min(r, g, b) >= LIGHT_COLOUR_MIN
+
+
+def _has_contrast(pix, bbox, rgb, pad: float = 1.0) -> bool:
+    """True when the rendered area shows pixels that differ from `rgb`."""
+    irect = pix.irect  # (x0, y0, x1, y1) in page points
+    scale = pix.width / max(1, irect[2] - irect[0])
+    x0 = int((bbox[0] - pad - pix.x) * scale)
+    y0 = int((bbox[1] - pad - pix.y) * scale)
+    x1 = int((bbox[2] + pad - pix.x) * scale) + 1
+    y1 = int((bbox[3] + pad - pix.y) * scale) + 1
+    x0, y0 = max(0, x0), max(0, y0)
+    x1, y1 = min(pix.width, x1), min(pix.height, y1)
+    samples, stride, n = pix.samples, pix.stride, pix.n
+    for y in range(y0, y1):
+        row = y * stride
+        for x in range(x0, x1):
+            i = row + x * n
+            if (
+                abs(samples[i] - rgb[0]) > CONTRAST_MIN_DIFF
+                or abs(samples[i + 1] - rgb[1]) > CONTRAST_MIN_DIFF
+                or abs(samples[i + 2] - rgb[2]) > CONTRAST_MIN_DIFF
+            ):
+                return True
+    return False
 
 
 @dataclass
@@ -56,14 +110,16 @@ class Chunk:
     page_end: int = 0
 
 
-def hidden_reason(span: dict, page_rect) -> str | None:
-    """Return why a span is suspicious/hidden, or None when it is normal."""
+def hidden_reason(span: dict, page_rect, pixmap_getter=None) -> str | None:
+    """Return why a span is suspicious/hidden, or None when it is normal.
+
+    `pixmap_getter` lazily renders the page. When it is provided, a light
+    coloured span counts as hidden only if the rendered page shows no
+    contrast behind it; white text on a dark panel is legitimate and kept.
+    """
     size = float(span.get("size", 0.0))
     if 0 < size < TINY_FONT_PT:
         return "tiny_font"
-    color = span.get("color", 0)
-    if isinstance(color, int) and color == WHITE:
-        return "background_color"
     x0, y0, x1, y1 = span.get("bbox", (0, 0, 0, 0))
     if (
         x1 < page_rect.x0 - BOUNDS_TOLERANCE_PT
@@ -72,6 +128,16 @@ def hidden_reason(span: dict, page_rect) -> str | None:
         or y0 > page_rect.y1 + BOUNDS_TOLERANCE_PT
     ):
         return "out_of_bounds"
+    color = span.get("color", 0)
+    if isinstance(color, int) and _is_light_colour(color):
+        if pixmap_getter is None:
+            return "background_color"  # cannot verify: stay conservative
+        try:
+            pix = pixmap_getter()
+        except Exception:  # exotic pages can fail to render
+            return "background_color"
+        if not _has_contrast(pix, (x0, y0, x1, y1), _rgb(color)):
+            return "background_color"
     return None
 
 
@@ -104,6 +170,16 @@ def order_blocks(blocks: list[dict], page_width: float) -> list[dict]:
 def extract_page(page, page_number: int, hidden_log: list[str]) -> list[Paragraph]:
     """Extract ordered paragraphs from one PDF page, dropping hidden text."""
     data = page.get_text("dict")
+    page_pix = None
+
+    def pixmap_getter():
+        # Rendered at most once per page, and only when a light-coloured
+        # span actually needs its background checked.
+        nonlocal page_pix
+        if page_pix is None:
+            page_pix = page.get_pixmap(dpi=RENDER_DPI, alpha=False)
+        return page_pix
+
     blocks: list[dict] = []
     for block in data.get("blocks", []):
         if block.get("type") != 0:  # 0 = text, 1 = image
@@ -113,15 +189,15 @@ def extract_page(page, page_number: int, hidden_log: list[str]) -> list[Paragrap
         for line in block.get("lines", []):
             parts = []
             for span in line.get("spans", []):
-                reason = hidden_reason(span, page.rect)
+                span_text = sanitize_text(span.get("text", ""))
+                reason = hidden_reason(span, page.rect, pixmap_getter)
                 if reason:
                     hidden_log.append(
-                        f"p{page_number} {reason}: {span.get('text', '')[:60]!r}"
+                        f"p{page_number} {reason}: {span_text[:60]!r}"
                     )
                     continue
-                text = span.get("text", "")
-                if text.strip():
-                    parts.append(text)
+                if span_text.strip():
+                    parts.append(span_text)
                     sizes.append(float(span.get("size", 0.0)))
             if parts:
                 kept_lines.append(" ".join(parts))
@@ -234,8 +310,12 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     return vectors
 
 
-def ingest_game(conn, entry: dict) -> str:
-    """Ingest one catalog entry. Returns a short outcome for logging."""
+def ingest_game(conn, entry: dict, force: bool = False) -> str:
+    """Ingest one catalog entry. Returns a short outcome for logging.
+
+    `force` re-ingests even when the PDF fingerprint is unchanged (used
+    after fixing extraction/chunking code so stored chunks are rebuilt).
+    """
     slug = entry["slug"]
     pdf_path = config.RULEBOOKS_DIR / entry["pdf_filename"]
     if not pdf_path.is_file():
@@ -249,7 +329,7 @@ def ingest_game(conn, entry: dict) -> str:
     chunk_count = conn.execute(
         "SELECT count(*) FROM document_chunks WHERE game_id = %s", (slug,)
     ).fetchone()[0]
-    if row and row[0] == fingerprint and chunk_count > 0:
+    if not force and row and row[0] == fingerprint and chunk_count > 0:
         log.info("[%s] up to date (%d chunks) — skipping", slug, chunk_count)
         return "skipped"
 
@@ -336,6 +416,15 @@ def ingest_game(conn, entry: dict) -> str:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Ingest rulebook PDFs into PostgreSQL (idempotent)."
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="re-extract and re-embed every PDF even if its fingerprint is unchanged",
+    )
+    args = parser.parse_args()
     logging.basicConfig(
         level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
     )
@@ -353,7 +442,7 @@ def main() -> None:
     outcomes: dict[str, int] = {}
     with connect() as conn:
         for entry in catalog:
-            outcome = ingest_game(conn, entry)
+            outcome = ingest_game(conn, entry, force=args.force)
             outcomes[outcome] = outcomes.get(outcome, 0) + 1
     log.info("done: %s", outcomes)
 

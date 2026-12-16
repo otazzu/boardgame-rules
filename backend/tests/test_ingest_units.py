@@ -2,7 +2,13 @@
 
 from types import SimpleNamespace
 
-from app.ingest import Paragraph, build_chunks, hidden_reason, order_blocks
+from app.ingest import (
+    Paragraph,
+    build_chunks,
+    hidden_reason,
+    order_blocks,
+    sanitize_text,
+)
 
 # A6-ish page: 600 x 800 pt
 RECT = SimpleNamespace(x0=0.0, y0=0.0, x1=600.0, y1=800.0)
@@ -30,6 +36,50 @@ def test_out_of_bounds_text_is_filtered():
 
 def test_normal_text_is_kept():
     assert hidden_reason(span(), RECT) is None
+
+
+# --- control-character sanitising ---
+
+def test_nul_bytes_are_stripped():
+    # stella.pdf encodes bullet glyphs as U+0000; PostgreSQL text/jsonb
+    # columns reject them, so extraction must remove them first.
+    assert sanitize_text("\x00 1 Tablero") == " 1 Tablero"
+    assert sanitize_text("a\x00b") == "ab"
+
+
+def test_other_control_characters_are_stripped():
+    assert sanitize_text("a\x07b\x1fc\x7f") == "abc"
+
+
+def test_tabs_and_newlines_survive_sanitising():
+    assert sanitize_text("a\tb\nc") == "a\tb\nc"
+
+
+# --- visible vs invisible coloured text (rendered page) ---
+
+def test_white_on_white_is_hidden_but_white_on_dark_is_visible():
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page(width=200, height=120)
+    # White glyphs on the default white page: truly invisible.
+    page.insert_text((10, 30), "INVISIBLE", fontsize=12, color=(1, 1, 1))
+    # White glyphs on a dark panel: legitimate design, must be kept.
+    page.draw_rect(pymupdf.Rect(0, 50, 200, 120), color=None, fill=(0, 0, 0))
+    page.insert_text((10, 90), "VISIBLE", fontsize=12, color=(1, 1, 1))
+
+    pix = page.get_pixmap(dpi=72, alpha=False)
+    spans = {
+        s["text"]: s
+        for b in page.get_text("dict")["blocks"]
+        for line in b.get("lines", [])
+        for s in line.get("spans", [])
+    }
+    assert (
+        hidden_reason(spans["INVISIBLE"], page.rect, lambda: pix)
+        == "background_color"
+    )
+    assert hidden_reason(spans["VISIBLE"], page.rect, lambda: pix) is None
 
 
 # --- column ordering ---
