@@ -80,14 +80,25 @@ class AnthropicClient:
     def prefilter(
         self, message: str, history: list[dict], game_title: str = ""
     ) -> PrefilterResult:
-        resp = self.client.messages.create(
-            model=self.model,
-            max_tokens=512,
-            system=prompts.build_prefilter_system(game_title),
-            messages=self._prefilter_messages(message, history),
-            tools=[PREFILTER_TOOL],
-            tool_choice={"type": "tool", "name": "classify"},
-        )
+        kwargs = {
+            "model": self.model,
+            "max_tokens": 512,
+            "system": prompts.build_prefilter_system(game_title),
+            "messages": self._prefilter_messages(message, history),
+            "tools": [PREFILTER_TOOL],
+            "tool_choice": {"type": "tool", "name": "classify"},
+        }
+        try:
+            resp = self.client.messages.create(
+                **kwargs, thinking={"type": "disabled"}
+            )
+        except anthropic.BadRequestError as exc:
+            # Some models reject thinking=disabled; the call is idempotent and
+            # nothing was consumed, so retry once without the parameter.
+            log.warning(
+                "prefilter rejected thinking=disabled (%s); retrying without it", exc
+            )
+            resp = self.client.messages.create(**kwargs)
         data: dict = {}
         for block in resp.content:
             if getattr(block, "type", "") == "tool_use":
@@ -101,13 +112,41 @@ class AnthropicClient:
     # -- cited streaming answer -------------------------------------------
 
     def answer_stream(self, system: list[dict], messages: list[dict]):
+        # Thinking is disabled by default: this model reasons unless told not
+        # to, and thinking tokens count against max_tokens, so a long chain of
+        # thought can starve the answer (observed: max_tokens with zero text).
+        # If the model rejects thinking=disabled, retry once without it — only
+        # safe while nothing has been yielded yet.
+        yielded = False
+        try:
+            for event in self._answer_stream_once(
+                system, messages, disable_thinking=True
+            ):
+                yielded = True
+                yield event
+        except anthropic.BadRequestError as exc:
+            if yielded:
+                raise
+            log.warning(
+                "answer stream rejected thinking=disabled (%s); retrying without it",
+                exc,
+            )
+            yield from self._answer_stream_once(
+                system, messages, disable_thinking=False
+            )
+
+    def _answer_stream_once(
+        self, system: list[dict], messages: list[dict], *, disable_thinking: bool
+    ):
         event_types: dict[str, int] = {}
         block_types: list[str] = []
+        extra = {"thinking": {"type": "disabled"}} if disable_thinking else {}
         with self.client.messages.stream(
             model=self.model,
             max_tokens=config.ANSWER_MAX_TOKENS,
             system=system,
             messages=messages,
+            **extra,
         ) as stream:
             for event in stream:
                 event_type = getattr(event, "type", "")

@@ -2,7 +2,20 @@
 
 from types import SimpleNamespace
 
+import anthropic
+import httpx2
+
 from app.llm import AnthropicClient
+
+
+def bad_request(message: str) -> anthropic.BadRequestError:
+    return anthropic.BadRequestError(
+        message,
+        response=httpx2.Response(
+            400, request=httpx2.Request("POST", "http://localhost/messages")
+        ),
+        body=None,
+    )
 
 
 def message_with(citation):
@@ -94,13 +107,17 @@ def test_answer_stream_records_event_and_block_diagnostics():
         usage=SimpleNamespace(input_tokens=1, output_tokens=2),
         stop_reason="max_tokens",
     )
+    seen = []
     client = AnthropicClient(api_key="test")
     client.client = SimpleNamespace(
-        messages=SimpleNamespace(stream=lambda **kwargs: FakeStream(events, final))
+        messages=SimpleNamespace(
+            stream=lambda **kwargs: seen.append(kwargs) or FakeStream(events, final)
+        )
     )
 
     out = list(client.answer_stream([], []))
 
+    assert seen[0]["thinking"] == {"type": "disabled"}
     assert out[0].text == "hola"
     finish = out[-1]
     assert finish.stop_reason == "max_tokens"
@@ -108,3 +125,52 @@ def test_answer_stream_records_event_and_block_diagnostics():
     assert finish.final_text_chars == 4
     assert finish.event_types["content_block_start"] == 2
     assert finish.event_types["content_block_delta"] == 2
+
+
+def test_answer_stream_retries_without_thinking_when_rejected():
+    calls = []
+
+    def stream(**kwargs):
+        calls.append(kwargs)
+        if "thinking" in kwargs:
+            raise bad_request("messages.thinking: unsupported for this model")
+        return FakeStream([], SimpleNamespace(content=[], usage=None, stop_reason="end_turn"))
+
+    client = AnthropicClient(api_key="test")
+    client.client = SimpleNamespace(messages=SimpleNamespace(stream=stream))
+
+    out = list(client.answer_stream([], []))
+
+    assert len(calls) == 2
+    assert calls[0]["thinking"] == {"type": "disabled"}
+    assert "thinking" not in calls[1]
+    assert out[-1].stop_reason == "end_turn"
+
+
+def test_prefilter_disables_thinking_and_falls_back():
+    calls = []
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        if "thinking" in kwargs:
+            raise bad_request("messages.thinking: unsupported for this model")
+        return SimpleNamespace(
+            content=[
+                SimpleNamespace(
+                    type="tool_use",
+                    input={
+                        "decision": "en_alcance",
+                        "consulta_autonoma": "¿cuántas partes tiene un turno?",
+                    },
+                )
+            ]
+        )
+
+    client = AnthropicClient(api_key="test")
+    client.client = SimpleNamespace(messages=SimpleNamespace(create=create))
+
+    result = client.prefilter("q", [], "Catan")
+
+    assert calls[0]["thinking"] == {"type": "disabled"}
+    assert "thinking" not in calls[1]
+    assert result.decision == "en_alcance"

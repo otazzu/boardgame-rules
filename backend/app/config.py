@@ -39,7 +39,7 @@ RRF_K = int(os.environ.get("RRF_K", "60"))
 RETRIEVAL_LIMIT = int(os.environ.get("RETRIEVAL_LIMIT", "8"))
 
 # --- Generation ---
-ANSWER_MAX_TOKENS = int(os.environ.get("ANSWER_MAX_TOKENS", "1024"))
+ANSWER_MAX_TOKENS = int(os.environ.get("ANSWER_MAX_TOKENS", "2048"))
 HISTORY_MESSAGES = int(os.environ.get("HISTORY_MESSAGES", "6"))
 
 # --- Security ---
