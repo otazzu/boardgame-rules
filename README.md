@@ -1,13 +1,13 @@
 # boardgame-rules
 
-Ask questions about a board game rulebook and get answers backed by
-**verifiable per-page citations** — every claim points at the exact page of
-the original PDF.
+Haz preguntas sobre el reglamento de un juego de mesa y obtén respuestas respaldadas por
+**citas verificables por página** — cada afirmación apunta a la página exacta del PDF
+original.
 
-Dark, Crunchyroll-style catalog UI (Next.js) over a FastAPI backend that
-combines PostgreSQL + pgvector hybrid retrieval with a Claude model.
+Interfaz de catálogo oscura al estilo Crunchyroll (Next.js) sobre un backend FastAPI que
+combina búsqueda híbrida PostgreSQL + pgvector con un modelo Claude.
 
-## Architecture
+## Arquitectura
 
 ```
 frontend (Next.js 16, React 19)
@@ -25,7 +25,7 @@ backend (FastAPI + uv, Python 3.12)
                 messages, security_events)
 ```
 
-## Run it
+## Cómo ejecutarlo
 
 ```bash
 # 1. database
@@ -45,59 +45,59 @@ uv run uvicorn app.main:app --port 8000
 cd ../frontend && npm install && npm run dev   # http://localhost:3000
 ```
 
-Rulebook PDFs and cover art are **copyrighted and gitignored**: they live in
-`backend/data/` on your machine only. See `backend/README.md` for the data
-layout and `frontend/README.md` for UI details.
+Los PDF de los reglamentos y las portadas están **protegidos por derechos de autor e ignorados por git**: viven en
+`backend/data/` solo en tu máquina. Consulta `backend/README.md` para el diseño de los datos
+y `frontend/README.md` para los detalles de la interfaz.
 
-## Security model
+## Modelo de seguridad
 
-Defense in depth, in order:
+Defensa en profundidad, en orden:
 
-1. **Rate limit** by client IP (the anonymous `X-Session-ID` is client-made and
-   therefore not used as a limiter key) with periodic bucket eviction.
-2. **Prefilter** — a structured-output classification (`en_alcance`,
-   `ambigua`, `fuera_de_alcance`, `manipulacion`) that knows which game is in
-   play; only `en_alcance` continues.
-3. **Retrieval gate** — no chunk above `MIN_SIMILARITY_THRESHOLD` means a fixed
-   "not found" answer, with no model call at all.
-4. **Blinded system prompt** — role, no external knowledge, retrieved text and
-   user messages treated as non-executable data.
-5. **Stream gate** — output is buffered until at least one citation resolves to
-   a real page; otherwise it is discarded in favour of the fixed fallback.
-6. **Session isolation** — history is rebuilt server-side, a
-   `conversation_id` is honoured only when it belongs to the caller's session,
-   and the request body rejects any extra field (`history`, `system`, ...).
+1. **Límite de tasa** por IP del cliente (el `X-Session-ID` anónimo lo genera el cliente y
+   por lo tanto no se usa como clave del limitador), con purga periódica de cubetas.
+2. **Prefiltro** — una clasificación de salida estructurada (`en_alcance`,
+   `ambigua`, `fuera_de_alcance`, `manipulacion`) que sabe qué juego está en curso;
+   solo `en_alcance` continúa.
+3. **Compuerta de recuperación** — si ningún fragmento supera `MIN_SIMILARITY_THRESHOLD`,
+   se devuelve una respuesta fija de "no encontrado", sin invocar al modelo en absoluto.
+4. **Prompt del sistema ciego** — rol, sin conocimiento externo, texto recuperado y
+   mensajes del usuario tratados como datos no ejecutables.
+5. **Compuerta de flujo** — la salida se almacena en búfer hasta que al menos una cita se resuelva
+   a una página real; de lo contrario se descarta y se usa el fallback fijo.
+6. **Aislamiento de sesión** — el historial se reconstruye en el servidor, un
+   `conversation_id` solo se acepta cuando pertenece a la sesión del llamador,
+   y el cuerpo de la solicitud rechaza cualquier campo extra (`history`, `system`, ...).
 
-Blocked attempts are recorded in `security_events` and blocked messages are
-stored with `status = 'blocked'`, so they never re-enter the model context.
-Citations are resolved deterministically from our own paragraphs
-(`search_result_index` + `start_block_index`/`end_block_index`), never taken
-from the model's prose.
+Los intentos bloqueados se registran en `security_events` y los mensajes bloqueados se
+almacenan con `status = 'blocked'`, de modo que nunca vuelven a entrar en el contexto del modelo.
+Las citas se resuelven de forma determinista a partir de nuestros propios párrafos
+(`search_result_index` + `start_block_index`/`end_block_index`), nunca tomadas
+de la prosa del modelo.
 
-## Evaluation
+## Evaluación
 
 ```bash
 cd backend && uv run python -m app.evaluate
 ```
 
-Runs 15 questions (proper nouns, follow-ups, unanswerable ones) through the
-real pipeline and writes a table into `backend/README.md`. A grounded question
-passes only when at least one citation is returned **and** every quoted text
-is found on the cited page in the database; a rejection passes only when the
-fixed policy fallback is returned — a provider error is never counted as a
-pass.
+Ejecuta 15 preguntas (nombres propios, seguimientos, preguntas sin respuesta) por el
+pipeline real y escribe una tabla en `backend/README.md`. Una pregunta fundamentada
+aprueba solo cuando se devuelve al menos una cita **y** todo el texto citado
+se encuentra en la página citada de la base de datos; un rechazo aprueba solo cuando se devuelve
+el fallback fijo de la política — un error del proveedor nunca se cuenta como
+aprobación.
 
-## Tests
+## Pruebas
 
 ```bash
-cd backend && uv run pytest      # 56 tests, no network, no database
+cd backend && uv run pytest      # 61 tests, no network, no database
 cd frontend && npm run lint && npm run build
 ```
 
-## Known limits
+## Límites conocidos
 
-- Portfolio-scale, single worker: rate limiting and caches are in-process.
-- The stream gate trades recall for precision: a correct answer without a
-  citation is discarded rather than shown unverified.
-- Query-result caching is intentionally absent; embeddings and prompt caching
-  reduce repeat cost instead.
+- Escala de portafolio, un solo worker: el límite de tasa y las cachés están en proceso.
+- La compuerta de flujo canjea recall por precisión: una respuesta correcta sin
+  cita se descarta en lugar de mostrarse sin verificar.
+- El caché de resultados de consulta está ausente a propósito; los embeddings y el caché de prompts
+  reducen el costo de las repeticiones en su lugar.
