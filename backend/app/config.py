@@ -38,5 +38,11 @@ MIN_SIMILARITY_THRESHOLD = float(os.environ.get("MIN_SIMILARITY_THRESHOLD", "0.3
 RRF_K = int(os.environ.get("RRF_K", "60"))
 RETRIEVAL_LIMIT = int(os.environ.get("RETRIEVAL_LIMIT", "8"))
 
+# --- Generation ---
+ANSWER_MAX_TOKENS = int(os.environ.get("ANSWER_MAX_TOKENS", "1024"))
+HISTORY_MESSAGES = int(os.environ.get("HISTORY_MESSAGES", "6"))
+
 # --- Security ---
 MESSAGE_MAX_LENGTH = int(os.environ.get("MESSAGE_MAX_LENGTH", "500"))
+RATE_LIMIT_WINDOW_SECONDS = int(os.environ.get("RATE_LIMIT_WINDOW_SECONDS", "60"))
+RATE_LIMIT_MAX_MESSAGES = int(os.environ.get("RATE_LIMIT_MAX_MESSAGES", "20"))

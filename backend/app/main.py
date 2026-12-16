@@ -9,20 +9,35 @@ LLM stage lands.
 from __future__ import annotations
 
 import json
+import logging
+from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 
 import pymupdf  # PyMuPDF (the legacy `fitz` alias is deprecated in 2.x)
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
 
-from app import config
+from app import chat, config
+from app.db import ensure_schema
+from app.llm import AnthropicClient
+from app.retrieval import hybrid_search
+from app.security import RateLimiter
+from app.store import Store
+
+log = logging.getLogger("app.main")
 
 RULEBOOKS_DIR = config.RULEBOOKS_DIR
 COVERS_DIR = config.COVERS_DIR
 CATALOG_PATH = config.CATALOG_PATH
+
+STORE = Store()
+LIMITER = RateLimiter(
+    max_messages=config.RATE_LIMIT_MAX_MESSAGES,
+    window_seconds=config.RATE_LIMIT_WINDOW_SECONDS,
+)
 
 
 class GameEntry(BaseModel):
@@ -34,6 +49,20 @@ class GameEntry(BaseModel):
     pdf_filename: str
     cover_filename: str | None = None
     glossary: list[str] | None = None
+
+
+class ChatRequest(BaseModel):
+    """POST /api/chat body: only game id, conversation id and message.
+
+    History and system prompts are never accepted from the client, so any
+    extra field (history, system, ...) is rejected outright.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    game_id: str
+    conversation_id: str | None = None
+    message: str = Field(min_length=1, max_length=config.MESSAGE_MAX_LENGTH)
 
 
 @lru_cache(maxsize=1)
@@ -56,7 +85,19 @@ def page_count(pdf_path: Path) -> int:
         return doc.page_count
 
 
-app = FastAPI(title="boardgame-rules API", version="0.2.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Make sure the schema exists on a fresh deploy; failure is non-fatal
+    # (endpoints report it), so the catalog/PDF routes still work.
+    try:
+        ensure_schema()
+    except Exception as exc:  # pragma: no cover - depends on the environment
+        log.warning("ensure_schema at startup failed: %s", exc)
+    yield
+
+
+app = FastAPI(title="boardgame-rules API", version="0.3.0", lifespan=lifespan)
+
 
 # CORS is restricted to the local frontend origin: the browser calls
 # localhost:3000 -> localhost:8000, and the backend must accept it.
@@ -124,16 +165,59 @@ def get_cover(game_id: str) -> FileResponse:
     return FileResponse(cover_path, media_type=media_type)
 
 
-# --- Conversation stubs (PostgreSQL + LLM land in the next stage) ---
+# --- Conversations & chat (PostgreSQL + LLM) ---
+
+
+def _session_id(x_session_id: str, request: Request) -> str:
+    # The frontend always sends X-Session-ID; the IP is only a fallback so
+    # curl/browserless callers still get an isolated bucket.
+    return x_session_id or (request.client.host if request.client else "unknown")
 
 
 @app.get("/api/games/{game_id}/conversations/current")
-def current_conversation(game_id: str) -> dict:
-    get_game(game_id)  # validate the game exists
-    return {"conversation_id": None, "messages": []}
+def current_conversation(
+    game_id: str, request: Request, x_session_id: str = Header(default="")
+) -> dict:
+    game = get_game(game_id)
+    return STORE.fetch_conversation(_session_id(x_session_id, request), game.slug)
 
 
 @app.post("/api/games/{game_id}/conversations/reset")
-def reset_conversation(game_id: str) -> dict:
-    get_game(game_id)
-    return {"conversation_id": None}
+def reset_conversation(
+    game_id: str, request: Request, x_session_id: str = Header(default="")
+) -> dict:
+    game = get_game(game_id)
+    cid = STORE.reset(_session_id(x_session_id, request), game.slug)
+    return {"conversation_id": cid}
+
+
+@app.post("/api/chat")
+def chat_endpoint(req: ChatRequest, request: Request, x_session_id: str = Header(default="")):
+    game = get_game(req.game_id)
+    session_id = _session_id(x_session_id, request)
+    ip = request.client.host if request.client else "unknown"
+    try:
+        llm = AnthropicClient()
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="ANTHROPIC_API_KEY not configured")
+
+    def generate():
+        yield from chat.chat_stream(
+            game_title=game.title,
+            game_id=game.slug,
+            glossary=game.glossary,
+            session_id=session_id,
+            ip=ip,
+            message=req.message,
+            conversation_id=req.conversation_id,
+            llm=llm,
+            store=STORE,
+            limiter=LIMITER,
+            retriever=hybrid_search,
+        )
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
