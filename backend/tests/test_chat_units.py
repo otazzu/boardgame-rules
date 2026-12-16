@@ -67,8 +67,8 @@ class FakeLLM:
         self.prefilter_calls = []
         self.answer_calls = []
 
-    def prefilter(self, message, history):
-        self.prefilter_calls.append((message, history))
+    def prefilter(self, message, history, game_title=""):
+        self.prefilter_calls.append((message, history, game_title))
         return PrefilterResult(self.decision, self.consulta)
 
     def answer_stream(self, system, messages):
@@ -190,6 +190,11 @@ def test_history_is_rebuilt_from_store_not_client():
     assert llm.prefilter_calls[0][1] == [{"role": "user", "text": "previo"}]
     last_message = llm.answer_calls[0][1][-1]
     assert any(b.get("type") == "search_result" for b in last_message["content"])
+
+
+def test_prefilter_receives_the_game_title():
+    _, _, llm = run()
+    assert llm.prefilter_calls[0][2] == "Catan"
 
 
 def test_foreign_conversation_id_is_not_trusted():

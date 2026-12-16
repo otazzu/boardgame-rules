@@ -53,6 +53,13 @@ def test_rejected_with_blocked_message_is_not_a_rejection():
     assert ok is False
 
 
+def test_grounded_with_prefilter_fallback_reports_which_layer():
+    msg = security.AMBIGUOUS_TEMPLATE.format(game="Catan")
+    ok, detail = judge("grounded", "Catan", msg, [], verify_fail)
+    assert ok is False
+    assert detail == msg  # not the generic "sin citas"
+
+
 def test_grounded_delegates_to_verifier():
     ok, detail = judge("grounded", "Catan", None, [(3, "texto")], verify_ok)
     assert (ok, detail) == (True, "1 citas verificadas")

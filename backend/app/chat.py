@@ -88,7 +88,7 @@ def chat_stream(
 
     # 2. prefilter
     try:
-        pref = llm.prefilter(message, history)
+        pref = llm.prefilter(message, history, game_title)
     except Exception as exc:  # provider error is not the user's fault
         log.error("prefilter failed: %s", exc)
         store.append_message(cid, "user", message, status="ok")

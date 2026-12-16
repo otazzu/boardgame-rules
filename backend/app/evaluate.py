@@ -118,6 +118,10 @@ def judge(
     if fallback == security.ERROR_MSG:
         return False, "error de API"
     if expectation == "grounded":
+        # A grounded question that got a fallback was refused by some layer;
+        # report WHICH message instead of a generic "sin citas".
+        if fallback is not None:
+            return False, fallback
         return verify()
     expected_rejections = {
         security.OUT_OF_SCOPE_TEMPLATE.format(game=game_title),

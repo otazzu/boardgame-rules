@@ -71,11 +71,13 @@ class AnthropicClient:
 
     # -- prefilter (structured output via forced tool use) -----------------
 
-    def prefilter(self, message: str, history: list[dict]) -> PrefilterResult:
+    def prefilter(
+        self, message: str, history: list[dict], game_title: str = ""
+    ) -> PrefilterResult:
         resp = self.client.messages.create(
             model=self.model,
             max_tokens=512,
-            system=prompts.PREFILTER_SYSTEM,
+            system=prompts.build_prefilter_system(game_title),
             messages=self._prefilter_messages(message, history),
             tools=[PREFILTER_TOOL],
             tool_choice={"type": "tool", "name": "classify"},
