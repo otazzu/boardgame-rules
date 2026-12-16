@@ -4,7 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import CitationBadge from "@/components/CitationBadge";
 import { fetchCurrentConversation, streamChat } from "@/lib/api";
 import type { ActiveCitation, ChatMessage, Citation } from "@/types/api";
-import { MESSAGE_MAX_LENGTH } from "@/types/api";
+import {
+  CHAT_ERROR_MESSAGE,
+  CHAT_RATE_LIMITED_MESSAGE,
+  MESSAGE_MAX_LENGTH,
+} from "@/types/api";
 
 /**
  * Rules chat panel: loads the session history, streams assistant
@@ -28,6 +32,8 @@ export default function ChatPane({
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  /** Text of the last failed send, kept so Retry needs no retyping. */
+  const [failedText, setFailedText] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -69,13 +75,30 @@ export default function ChatPane({
   const canSend =
     input.trim().length > 0 && !overLimit && !streaming && !historyError;
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const text = input.trim();
-    if (!canSend) return;
+  /** Drop the optimistic user/assistant pair so a retry never duplicates it. */
+  function discardOptimisticTurn() {
+    setMessages((prev) => {
+      if (!prev) return prev;
+      const last = prev[prev.length - 1];
+      const previous = prev[prev.length - 2];
+      if (last?.role === "assistant" && previous?.role === "user") {
+        return prev.slice(0, -2);
+      }
+      return prev;
+    });
+  }
 
+  function failSend(text: string) {
+    setSendError("No se pudo contactar con la API. Inténtalo de nuevo.");
+    setFailedText(text);
+    discardOptimisticTurn();
+  }
+
+  async function sendText(text: string) {
+    if (streaming) return;
     setInput("");
     setSendError(null);
+    setFailedText(null);
     setStreaming(true);
     setMessages((prev) => [
       ...(prev ?? []),
@@ -83,6 +106,7 @@ export default function ChatPane({
       { role: "assistant", text: "", citations: [], streaming: true },
     ]);
 
+    let failed = false;
     try {
       await streamChat(
         { game_id: gameId, conversation_id: conversationId, message: text },
@@ -108,6 +132,16 @@ export default function ChatPane({
               }));
               break;
             case "fallback":
+              // The backend reports transient failures (provider/network
+              // errors, rate limit) as a fixed fallback frame. Treat them as
+              // failed sends so the user gets Retry without retyping.
+              if (
+                event.message === CHAT_ERROR_MESSAGE ||
+                event.message === CHAT_RATE_LIMITED_MESSAGE
+              ) {
+                failed = true;
+                break;
+              }
               updateLastAssistant((m) => ({
                 ...m,
                 text: event.message,
@@ -121,19 +155,29 @@ export default function ChatPane({
           }
         },
       );
-      // Consolidate even if the stream ended without a `done` event.
-      updateLastAssistant((m) => ({ ...m, streaming: false }));
+      if (failed) {
+        failSend(text);
+      } else {
+        // Consolidate even if the stream ended without a `done` event.
+        updateLastAssistant((m) => ({ ...m, streaming: false }));
+      }
     } catch {
-      setSendError("No se pudo contactar con la API. Inténtalo de nuevo.");
-      updateLastAssistant((m) => ({
-        ...m,
-        text: m.text || "No se pudo completar la respuesta.",
-        streaming: false,
-        fallback: true,
-      }));
+      failSend(text);
     } finally {
       setStreaming(false);
     }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const text = input.trim();
+    if (!canSend) return;
+    await sendText(text);
+  }
+
+  function handleRetry() {
+    if (!failedText || streaming || historyError) return;
+    void sendText(failedText);
   }
 
   return (
@@ -221,7 +265,21 @@ export default function ChatPane({
       </div>
 
       <form onSubmit={handleSubmit} className="border-t border-white/5 p-3">
-        {sendError && <p className="mb-2 text-xs text-accent">{sendError}</p>}
+        {sendError && (
+          <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2">
+            <p className="text-xs text-accent">{sendError}</p>
+            {failedText && (
+              <button
+                type="button"
+                onClick={handleRetry}
+                disabled={streaming || historyError}
+                className="shrink-0 rounded-md border border-accent px-3 py-1 text-xs font-semibold text-accent transition-colors hover:bg-accent hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Reintentar
+              </button>
+            )}
+          </div>
+        )}
         <div className="flex items-end gap-2">
           <textarea
             value={input}

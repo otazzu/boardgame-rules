@@ -92,9 +92,9 @@ def parse_frames(frames):
     return out
 
 
-def run(decision="en_alcance", above=True, events=None, deny=False, consulta="q"):
+def run(decision="en_alcance", above=True, events=None, deny=False, consulta="q", llm=None):
     store = FakeStore()
-    llm = FakeLLM(decision=decision, consulta=consulta, events=events)
+    llm = llm or FakeLLM(decision=decision, consulta=consulta, events=events)
     limiter = RateLimiter(max_messages=0 if deny else 10, window_seconds=60)
     result = HybridResult(chunks=[chunk()] if above else [], best_cosine=0.6 if above else 0.1, above_threshold=above)
     frames = list(
@@ -232,6 +232,28 @@ def test_history_is_rebuilt_from_store_not_client():
 def test_prefilter_receives_the_game_title():
     _, _, llm = run()
     assert llm.prefilter_calls[0][2] == "Catan"
+
+
+def test_transient_provider_error_does_not_persist_the_turn():
+    """A failed send stays retryable: nothing is stored, so a retry does not
+    duplicate the user message or leave an error reply in the history."""
+    class FailingPrefilter(FakeLLM):
+        def prefilter(self, *a, **k):
+            raise RuntimeError("network down")
+
+    frames, store, _ = run(llm=FailingPrefilter())
+    assert [f[0] for f in frames] == ["meta", "fallback", "done"]
+    assert frames[1][1]["message"] == security.ERROR_MSG
+    assert store.messages == []
+
+    class FailingStream(FakeLLM):
+        def answer_stream(self, system, messages):
+            raise RuntimeError("network down")
+            yield  # pragma: no cover
+
+    frames, store, _ = run(llm=FailingStream())
+    assert frames[1][1]["message"] == security.ERROR_MSG
+    assert store.messages == []
 
 
 def test_foreign_conversation_id_is_not_trusted():

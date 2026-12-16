@@ -72,3 +72,13 @@ export interface ActiveCitation {
 
 /** Strict character limit for chat messages. */
 export const MESSAGE_MAX_LENGTH = 500;
+
+/**
+ * Fixed transient-failure replies from the backend (`app/security.py`).
+ * Unlike the other fallbacks (not found, blocked, out of scope) these are
+ * failed turns, so the UI offers Retry instead of showing them as answers.
+ */
+export const CHAT_ERROR_MESSAGE =
+  "Se produjo un error al procesar la pregunta. Inténtalo de nuevo.";
+export const CHAT_RATE_LIMITED_MESSAGE =
+  "Demasiadas peticiones. Espera un momento e inténtalo de nuevo.";

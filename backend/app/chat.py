@@ -91,8 +91,7 @@ def chat_stream(
         pref = llm.prefilter(message, history, game_title)
     except Exception as exc:  # provider error is not the user's fault
         log.error("prefilter failed: %s", exc)
-        store.append_message(cid, "user", message, status="ok")
-        store.append_message(cid, "assistant", security.ERROR_MSG, status="ok")
+        # Transient failure: persist nothing so the client can retry cleanly.
         yield sse_frame("fallback", {"message": security.ERROR_MSG})
         yield sse_frame("done")
         return
@@ -120,8 +119,7 @@ def chat_stream(
         result = retriever(game_id, query)
     except Exception as exc:
         log.error("retrieval failed: %s", exc)
-        store.append_message(cid, "user", message, status="ok")
-        store.append_message(cid, "assistant", security.ERROR_MSG, status="ok")
+        # Transient failure: persist nothing so the client can retry cleanly.
         yield sse_frame("fallback", {"message": security.ERROR_MSG})
         yield sse_frame("done")
         return
@@ -224,8 +222,7 @@ def chat_stream(
                         yield from emit_citation(citation)
     except Exception as exc:
         log.error("generation failed: %s", exc)
-        store.append_message(cid, "user", message, status="ok")
-        store.append_message(cid, "assistant", security.ERROR_MSG, status="ok")
+        # Transient failure: persist nothing so the client can retry cleanly.
         yield sse_frame("fallback", {"message": security.ERROR_MSG})
         yield sse_frame("done")
         return
