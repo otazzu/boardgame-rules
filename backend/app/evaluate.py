@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import time
 
-from app import config
+from app import config, security
 from app.chat import chat_stream
 from app.db import connect
 from app.llm import AnthropicClient
@@ -102,11 +102,58 @@ def parse_frames(frames: list[str]) -> tuple[str | None, str, list[tuple[int, st
     return conversation_id, text, citations, fallback
 
 
+def judge(
+    expectation: str,
+    game_title: str,
+    fallback: str | None,
+    citations: list[tuple[int, str]],
+    verify,
+) -> tuple[bool, str]:
+    """Classify one answer. Pure: `verify` is a callable returning (ok, detail).
+
+    An API/provider error is NEVER a pass: `ERROR_MSG` is a failure for both
+    expectations, because a rejection must come from an intentional policy
+    fallback (out-of-scope or below-threshold), not from a crash.
+    """
+    if fallback == security.ERROR_MSG:
+        return False, "error de API"
+    if expectation == "grounded":
+        return verify()
+    expected_rejections = {
+        security.OUT_OF_SCOPE_TEMPLATE.format(game=game_title),
+        security.NOT_FOUND_TEMPLATE.format(game=game_title),
+    }
+    if fallback is None:
+        return False, "sin fallback (respondió como si supiera)"
+    if fallback in expected_rejections:
+        return True, fallback
+    return False, f"fallback inesperado: {fallback}"
+
+
+def preflight_auth(llm: AnthropicClient) -> None:
+    """Fail fast on a bad key so the 15-question run is not a wall of 401s."""
+    import anthropic
+
+    try:
+        llm.client.messages.count_tokens(
+            model=llm.model, messages=[{"role": "user", "content": "ping"}]
+        )
+    except anthropic.AuthenticationError as exc:
+        raise SystemExit(
+            "ANTHROPIC_API_KEY rechazada por el proveedor (401). "
+            f"Corrige backend/.env y reintenta. Detalle: {exc}"
+        ) from exc
+    except Exception as exc:  # network / quota / model errors
+        raise SystemExit(f"No pude validar la clave de Anthropic: {exc}") from exc
+
+
 def main() -> None:
     try:
         llm = AnthropicClient()
     except RuntimeError as exc:
         raise SystemExit(f"{exc}. Añade ANTHROPIC_API_KEY a backend/.env.") from exc
+
+    preflight_auth(llm)
 
     store = Store()
     limiter = RateLimiter(max_messages=1000, window_seconds=60)
@@ -137,10 +184,15 @@ def main() -> None:
         cid, text, citations, fallback = parse_frames(frames)
         conversation[game_id] = cid
 
-        if expectation == "grounded":
-            ok, detail = verify_citations(game_id, citations)
-        else:
-            ok, detail = (fallback is not None), (fallback or "sin fallback")
+        ok, detail = judge(
+            expectation,
+            titles[game_id],
+            fallback,
+            citations,
+            lambda game_id=game_id, citations=citations: verify_citations(
+                game_id, citations
+            ),
+        )
 
         rows.append(
             {
