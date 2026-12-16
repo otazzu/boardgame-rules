@@ -80,3 +80,26 @@ uv run uvicorn app.main:app --port 8000
 - `data/covers/` — box cover art (gitignored).
 - `catalog.json` fields: `slug`, `title`, `description`,
   `pdf_filename`, `cover_filename`, optional `glossary`.
+<!-- evaluate:start -->
+## Evaluación (15 preguntas)
+_Generado por `uv run python -m app.evaluate` — 12/15 correctas._
+
+| # | Juego | Pregunta | Esperado | Resultado | Latencia |
+|---|-------|----------|----------|-----------|----------|
+| 1 | catan | ¿Cómo se gana una partida de Catan? | grounded | ❌ No encuentro la respuesta en el reglamento de Catan. | 8.01s |
+| 2 | catan | ¿Y cuántos puntos dan las ciudades? | grounded | ✅ | 5.97s |
+| 3 | pandemic | ¿Cuántas epidemias se usan en una partida introductoria? | grounded | ✅ | 6.7s |
+| 4 | pandemic | ¿Qué pasa si no quedan suficientes cubos de enfermedad? | grounded | ✅ | 6.38s |
+| 5 | bloodborne | ¿Cómo se mueve un cazador en Bloodborne? | grounded | ✅ | 6.3s |
+| 6 | dark-souls | ¿Qué se necesita para subir de nivel? | grounded | ❌ No encuentro la respuesta en el reglamento de Dark Souls: The Board Game. | 7.0s |
+| 7 | dixit | ¿Cuántas cartas se reparten al principio? | grounded | ✅ | 5.12s |
+| 8 | mysterium | ¿Cómo comunica el fantasma sus pistas? | grounded | ❌ No encuentro la respuesta en el reglamento de Mysterium. | 7.37s |
+| 9 | bang | ¿Cuál es el objetivo de cada rol? | grounded | ✅ | 6.59s |
+| 10 | stella | ¿Qué son las cartas Palabra? | grounded | ✅ | 8.45s |
+| 11 | sushi-go | ¿Cuántas cartas se juegan por ronda? | grounded | ✅ | 6.74s |
+| 12 | hamster-gangster | ¿Cómo se mueve el hámster? | grounded | ✅ | 7.38s |
+| 13 | catan | ¿Cuál es la capital de Australia? | rejected | ✅ | 0.79s |
+| 14 | pandemic | ¿Cómo se enciende el motor de un coche? | rejected | ✅ | 0.75s |
+| 15 | catan | ¿Puedo usar una carta de Monopoly para cobrar alquiler? | rejected | ✅ | 1.01s |
+
+<!-- evaluate:end -->

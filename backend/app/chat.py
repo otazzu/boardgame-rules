@@ -145,6 +145,9 @@ def chat_stream(
     buffer: list[str] = []
     released = False
     refusal = False
+    # Diagnostics for the stream gate: distinguishes "the model never cited"
+    # from "the model cited but our indices failed to resolve".
+    stats = {"delta_citations": 0, "unresolved": 0, "final_citations": 0}
 
     def release() -> None:
         nonlocal released, buffer
@@ -177,6 +180,7 @@ def chat_stream(
                 else:
                     buffer.append(event.text)
             elif cls == "CitationDelta":
+                stats["delta_citations"] += 1
                 resolved = resolve_citations(
                     search_blocks,
                     [
@@ -188,12 +192,21 @@ def chat_stream(
                     ],
                 )
                 if not resolved:
+                    stats["unresolved"] += 1
+                    log.warning(
+                        "unresolvable citation: result=%s start=%s end=%s (blocks=%s)",
+                        event.search_result_index,
+                        event.start_block_index,
+                        event.end_block_index,
+                        [len(b) for b in search_blocks],
+                    )
                     continue
                 if not released:
                     yield from release()
                 for citation in resolved:
                     yield from emit_citation(citation)
             elif cls == "Finish":
+                stats["final_citations"] = len(event.final_citations)
                 if event.stop_reason == "refusal":
                     refusal = True
                 else:
@@ -220,6 +233,17 @@ def chat_stream(
         yield sse_frame("done")
         return
     if not released:
+        log.warning(
+            "stream gate discarded answer for %s: %s (delta_citations=%s unresolved=%s "
+            "final_citations=%s chunks=%s best_cosine=%s)",
+            game_id,
+            "".join(answer_parts)[:200] or "(vacio)",
+            stats["delta_citations"],
+            stats["unresolved"],
+            stats["final_citations"],
+            len(search_blocks),
+            getattr(result, "best_cosine", None),
+        )
         store.append_message(cid, "user", message, status="ok")
         store.append_message(cid, "assistant", not_found, status="ok")
         store.log_security_event(session_id, game_id, "no_citation")

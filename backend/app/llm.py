@@ -108,16 +108,16 @@ class AnthropicClient:
                         yield TextDelta(delta.text)
                     elif getattr(delta, "type", "") == "citations_delta":
                         citation = delta.citation
+                        start = int(getattr(citation, "start_block_index", 0))
+                        # A streamed citation may omit end_block_index; defaulting
+                        # it to 0 would drop a real citation (end <= start).
+                        end = int(getattr(citation, "end_block_index", start + 1))
                         yield CitationDelta(
                             search_result_index=int(
                                 getattr(citation, "search_result_index", 0)
                             ),
-                            start_block_index=int(
-                                getattr(citation, "start_block_index", 0)
-                            ),
-                            end_block_index=int(
-                                getattr(citation, "end_block_index", 0)
-                            ),
+                            start_block_index=start,
+                            end_block_index=end,
                         )
             final = stream.get_final_message()
 
@@ -156,15 +156,16 @@ class AnthropicClient:
         for block in message.content:
             for citation in getattr(block, "citations", None) or []:
                 if getattr(citation, "type", "") == "search_result_location":
+                    start = int(getattr(citation, "start_block_index", 0))
                     out.append(
                         {
                             "search_result_index": getattr(
                                 citation, "search_result_index", 0
                             ),
-                            "start_block_index": getattr(
-                                citation, "start_block_index", 0
+                            "start_block_index": start,
+                            "end_block_index": int(
+                                getattr(citation, "end_block_index", start + 1)
                             ),
-                            "end_block_index": getattr(citation, "end_block_index", 0),
                         }
                     )
         return out

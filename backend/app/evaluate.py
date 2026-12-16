@@ -18,6 +18,7 @@ Metrics:
 from __future__ import annotations
 
 import json
+import logging
 import time
 
 from app import config, security
@@ -152,6 +153,9 @@ def preflight_auth(llm: AnthropicClient) -> None:
 
 
 def main() -> None:
+    logging.basicConfig(
+        level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
+    )
     try:
         llm = AnthropicClient()
     except RuntimeError as exc:
