@@ -9,7 +9,6 @@ LLM stage lands.
 from __future__ import annotations
 
 import json
-import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -19,17 +18,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-# Paths are resolved relative to this file, never to the process cwd,
-# so the server works from any launch directory.
-BACKEND_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BACKEND_DIR / "data"
-RULEBOOKS_DIR = DATA_DIR / "rulebooks"
-COVERS_DIR = DATA_DIR / "covers"
-CATALOG_PATH = RULEBOOKS_DIR / "catalog.json"
+from app import config
 
-# CORS is restricted to the local frontend origin: the browser calls
-# localhost:3000 -> localhost:8000, and the backend must accept it.
-FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:3000")
+RULEBOOKS_DIR = config.RULEBOOKS_DIR
+COVERS_DIR = config.COVERS_DIR
+CATALOG_PATH = config.CATALOG_PATH
 
 
 class GameEntry(BaseModel):
@@ -63,15 +56,22 @@ def page_count(pdf_path: Path) -> int:
         return doc.page_count
 
 
-app = FastAPI(title="boardgame-rules API", version="0.1.0")
+app = FastAPI(title="boardgame-rules API", version="0.2.0")
 
+# CORS is restricted to the local frontend origin: the browser calls
+# localhost:3000 -> localhost:8000, and the backend must accept it.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[FRONTEND_ORIGIN],
+    allow_origins=[config.FRONTEND_ORIGIN],
     allow_credentials=False,  # auth is by X-Session-ID header, not cookies
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
 
 
 @app.get("/api/games")

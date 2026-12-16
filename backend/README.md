@@ -9,6 +9,29 @@ folders so the frontend catalog and PDF viewer work end to end.
 Conversation endpoints are stubs; PostgreSQL + pgvector + LLM stages
 come next.
 
+## Stage 2 — persistence & hybrid retrieval
+
+- PostgreSQL 17 + pgvector: `docker compose up -d` (container `boardgame-db`).
+- `uv run python -m app.ingest` — idempotent CLI (SHA-256 fingerprint per
+  PDF): PyMuPDF extraction with multi-column reading order, hidden-text
+  filtering (tiny font / out of bounds / background colour), chunks that
+  keep their ordered paragraph list, embeddings with
+  `text-embedding-3-large` (1536 dims).
+- `app/retrieval.py` — semantic (cosine) + lexical (`ts_rank_cd` over
+  `spanish` and `simple` tsvector) search in parallel, fused with
+  Reciprocal Rank Fusion (k=60) and gated by `MIN_SIMILARITY_THRESHOLD`.
+- Tests: `uv run pytest` (pure functions: RRF, columns, hidden text,
+  chunking).
+
+### Required environment (`backend/.env`, created manually)
+
+```
+DATABASE_URL=postgresql://boardgame:boardgame@localhost:5432/boardgame
+OPENAI_API_KEY=<your OpenAI key>          # embeddings: ingest + retrieval
+ANTHROPIC_API_KEY=<your Anthropic key>    # chat generation (stage 3)
+MIN_SIMILARITY_THRESHOLD=0.30             # optional
+```
+
 ## Setup
 
 ```bash
