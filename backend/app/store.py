@@ -8,11 +8,37 @@ a transaction open across an LLM stream.
 from __future__ import annotations
 
 import json
+import uuid
 
 from app.db import connect
 
 
 class Store:
+    def resolve_conversation(
+        self, session_id: str, game_id: str, conversation_id: str | None
+    ) -> str:
+        """Return a conversation id for this turn.
+
+        A client-supplied `conversation_id` is honoured only when it actually
+        belongs to this `session_id` + `game_id`; otherwise (or when absent)
+        a fresh conversation is created. This closes the IDOR where a caller
+        could read or poison another session's history.
+        """
+        with connect() as conn:
+            if conversation_id:
+                try:
+                    uuid.UUID(conversation_id)  # reject non-UUID input
+                except (ValueError, AttributeError):
+                    return self._insert_conversation(conn, session_id, game_id)
+                row = conn.execute(
+                    "SELECT id FROM conversations "
+                    "WHERE id = %s::uuid AND session_id = %s AND game_id = %s",
+                    (conversation_id, session_id, game_id),
+                ).fetchone()
+                if row:
+                    return str(row[0])
+            return self._insert_conversation(conn, session_id, game_id)
+
     def get_or_create_conversation(self, session_id: str, game_id: str) -> str:
         with connect() as conn:
             row = conn.execute(

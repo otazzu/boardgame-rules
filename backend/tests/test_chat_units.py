@@ -27,12 +27,24 @@ class FakeStore:
     def __init__(self):
         self.messages = []
         self.security = []
+        self._owned = set()  # (session_id, game_id, conversation_id)
+        self._counter = 0
 
-    def get_or_create_conversation(self, session_id, game_id):
-        return "conv-1"
+    def _next(self):
+        self._counter += 1
+        return f"conv-{self._counter}"
+
+    def resolve_conversation(self, session_id, game_id, conversation_id):
+        if conversation_id and (session_id, game_id, conversation_id) in self._owned:
+            return conversation_id
+        cid = self._next()
+        self._owned.add((session_id, game_id, cid))
+        return cid
 
     def reset(self, session_id, game_id):
-        return "conv-2"
+        cid = self._next()
+        self._owned.add((session_id, game_id, cid))
+        return cid
 
     def append_message(self, cid, role, text, citations=None, status="ok"):
         self.messages.append(
@@ -161,6 +173,7 @@ def test_rate_limited_is_rejected_without_persisting():
 
 def test_history_is_rebuilt_from_store_not_client():
     store = FakeStore()
+    store._owned.add(("s1", "catan", "conv-1"))
     store.messages.append({"cid": "conv-1", "role": "user", "text": "previo", "citations": None, "status": "ok"})
     llm = FakeLLM(events=[TextDelta("x"), CitationDelta(0, 0, 1), Finish("end_turn", {}, [])])
     limiter = RateLimiter(10, 60)
@@ -177,6 +190,28 @@ def test_history_is_rebuilt_from_store_not_client():
     assert llm.prefilter_calls[0][1] == [{"role": "user", "text": "previo"}]
     last_message = llm.answer_calls[0][1][-1]
     assert any(b.get("type") == "search_result" for b in last_message["content"])
+
+
+def test_foreign_conversation_id_is_not_trusted():
+    store = FakeStore()
+    store._owned.add(("victim", "catan", "conv-victim"))
+    store.messages.append(
+        {"cid": "conv-victim", "role": "user", "text": "secreto", "citations": None, "status": "ok"}
+    )
+    llm = FakeLLM(events=[TextDelta("x"), CitationDelta(0, 0, 1), Finish("end_turn", {}, [])])
+    limiter = RateLimiter(10, 60)
+    result = HybridResult(chunks=[chunk()], best_cosine=0.6, above_threshold=True)
+    frames = list(
+        chat_stream(
+            game_title="Catan", game_id="catan", glossary=None, session_id="atacante",
+            ip="9.9.9.9", message="hola", conversation_id="conv-victim",
+            llm=llm, store=store, limiter=limiter, retriever=lambda g, q: result,
+        )
+    )
+    parsed = parse_frames(frames)
+    meta = [d for e, d in parsed if e == "meta"][0]
+    assert meta["conversation_id"] != "conv-victim"  # fresh conversation
+    assert llm.prefilter_calls[0][1] == []  # no foreign history leaked
 
 
 def test_sse_frame_format_matches_frontend_parser():

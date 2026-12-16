@@ -33,9 +33,20 @@ def test_window_resets_after_time():
 
 def test_keys_are_isolated():
     limiter = RateLimiter(max_messages=1, window_seconds=60)
-    assert limiter.allow("s1|1.2.3.4") is True
-    assert limiter.allow("s2|5.6.7.8") is True  # different session/ip
-    assert limiter.allow("s1|1.2.3.4") is False
+    assert limiter.allow("1.2.3.4") is True
+    assert limiter.allow("5.6.7.8") is True  # different ip
+    assert limiter.allow("1.2.3.4") is False
+
+
+def test_expired_buckets_are_pruned():
+    clock = FakeClock()
+    limiter = RateLimiter(max_messages=1, window_seconds=10, clock=clock, prune_after=5)
+    for i in range(50):
+        limiter.allow(f"ip-{i}")
+        clock.advance(1.0)  # 50 distinct keys spread over 50s
+    # Only the most recent ~10s of keys should survive the 10s window,
+    # proving the limiter does not grow memory without bound.
+    assert len(limiter._buckets) <= 12
 
 
 def test_hidden_text_is_not_indexed():

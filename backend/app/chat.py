@@ -71,14 +71,16 @@ def chat_stream(
     retriever,
 ):
     """Yield SSE frames for one chat turn."""
-    # 1. rate limit
-    if not limiter.allow(f"{session_id}|{ip}"):
+    # 1. rate limit (by IP only: the client-supplied session id is forgeable)
+    if not limiter.allow(ip):
         store.log_security_event(session_id, game_id, "rate_limited", ip)
         yield sse_frame("fallback", {"message": security.RATE_LIMITED_MSG})
         yield sse_frame("done")
         return
 
-    cid = conversation_id or store.get_or_create_conversation(session_id, game_id)
+    # The client may pass a conversation_id, but it is only honoured when it
+    # belongs to this session+game; otherwise a fresh conversation is used.
+    cid = store.resolve_conversation(session_id, game_id, conversation_id)
     yield sse_frame("meta", {"conversation_id": cid})
     history = store.last_clean_messages(cid, config.HISTORY_MESSAGES)
 
