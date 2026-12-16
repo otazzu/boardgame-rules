@@ -27,6 +27,7 @@ class FakeStore:
     def __init__(self):
         self.messages = []
         self.security = []
+        self.security_details = []
         self._owned = set()  # (session_id, game_id, conversation_id)
         self._counter = 0
 
@@ -57,6 +58,7 @@ class FakeStore:
 
     def log_security_event(self, session_id, game_id, kind, detail=""):
         self.security.append(kind)
+        self.security_details.append((kind, detail))
 
 
 class FakeLLM:
@@ -162,6 +164,18 @@ def test_stream_without_citation_is_discarded():
     assert frames[1][1]["message"] == security.NOT_FOUND_TEMPLATE.format(game="Catan")
     assert "no_citation" in store.security
     assert all(f[0] != "citation" for f in frames)
+
+
+def test_discarded_answer_is_persisted_for_diagnosis():
+    """The discard evidence must survive in the DB, not only in a terminal log."""
+    import json as _json
+
+    _, store, _ = run(events=[TextDelta("respuesta sin citar."), Finish("end_turn", {}, [])])
+    detail = dict(store.security_details)["no_citation"]
+    payload = _json.loads(detail)
+    assert payload["draft"] == "respuesta sin citar."
+    assert payload["stats"] == {"delta_citations": 0, "unresolved": 0, "final_citations": 0}
+    assert payload["chunks"] == 1
 
 
 def test_rate_limited_is_rejected_without_persisting():

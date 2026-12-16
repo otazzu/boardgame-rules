@@ -246,7 +246,22 @@ def chat_stream(
         )
         store.append_message(cid, "user", message, status="ok")
         store.append_message(cid, "assistant", not_found, status="ok")
-        store.log_security_event(session_id, game_id, "no_citation")
+        # Persist the discard evidence: the terminal log is ephemeral, the row
+        # is not, so a later run can be diagnosed from the database alone.
+        store.log_security_event(
+            session_id,
+            game_id,
+            "no_citation",
+            json.dumps(
+                {
+                    "stats": stats,
+                    "chunks": len(search_blocks),
+                    "best_cosine": getattr(result, "best_cosine", None),
+                    "draft": "".join(answer_parts)[:300],
+                },
+                ensure_ascii=False,
+            ),
+        )
         yield sse_frame("fallback", {"message": not_found})
         yield sse_frame("done")
         return
