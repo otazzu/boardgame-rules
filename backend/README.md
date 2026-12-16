@@ -22,6 +22,13 @@ come next.
   Reciprocal Rank Fusion (k=60) and gated by `MIN_SIMILARITY_THRESHOLD`.
 - Tests: `uv run pytest` (pure functions: RRF, columns, hidden text,
   chunking).
+- Hidden-text filter: spans < 4pt or outside the page are dropped;
+  light-coloured spans are rendered and dropped only when the page
+  behind them shows no contrast (white-on-white), so white text on dark
+  panels is kept. Suspicious spans are logged.
+- `uv run python -m app.ingest --force` re-extracts and re-embeds every
+  PDF even when its fingerprint is unchanged (use it after changing
+  extraction or chunking code).
 
 ### Required environment (`backend/.env`, created manually)
 
