@@ -4,9 +4,15 @@
 // <Document>/<Page> (react-pdf >= 10). This component is loaded with
 // next/dynamic({ ssr: false }) from the game room page.
 import { pdfjs, Document, Page } from "react-pdf";
+import type { DocumentProps } from "react-pdf";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pdfUrl } from "@/lib/api";
+import {
+  buildHighlightPlan,
+  renderHighlightedText,
+  type HighlightPlan,
+} from "@/lib/highlight";
 import type { ActiveCitation } from "@/types/api";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
@@ -20,43 +26,7 @@ const MIN_SCALE = 0.5;
 const MAX_SCALE = 3;
 const ZOOM_STEP = 1.25;
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-/**
- * Build a customTextRenderer that wraps occurrences of `citedText`
- * in <mark> with a translucent orange/amber background. Matching is
- * case-insensitive and tolerant to text-layer fragment splitting.
- */
-function makeHighlightRenderer(citedText: string) {
-  const quote = citedText.trim().toLowerCase();
-  return ({ str }: { str: string }) => {
-    const escaped = escapeHtml(str);
-    if (!quote || !str.trim()) return escaped;
-
-    const idx = str.toLowerCase().indexOf(quote);
-    if (idx !== -1) {
-      return (
-        escapeHtml(str.slice(0, idx)) +
-        `<mark class="citation-highlight">${escapeHtml(str.slice(idx, idx + quote.length))}</mark>` +
-        escapeHtml(str.slice(idx + quote.length))
-      );
-    }
-
-    // The quote may span several text-layer fragments: highlight any
-    // fragment fully contained in the quoted text.
-    const fragment = str.trim().toLowerCase();
-    if (fragment.length >= 3 && quote.includes(fragment)) {
-      return `<mark class="citation-highlight">${escaped}</mark>`;
-    }
-    return escaped;
-  };
-}
+type PdfDocument = Parameters<NonNullable<DocumentProps["onLoadSuccess"]>>[0];
 
 /**
  * Interactive rulebook viewer: page navigation, editable page
@@ -72,6 +42,7 @@ export default function PdfViewerPane({
   onClearCitation: () => void;
 }) {
   const [numPages, setNumPages] = useState(0);
+  const [pdfDoc, setPdfDoc] = useState<PdfDocument | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [pageInput, setPageInput] = useState("1");
   const [scale, setScale] = useState(1);
@@ -165,11 +136,50 @@ export default function PdfViewerPane({
     requestAnimationFrame(tryScrollToMark);
   }, [scrollReq]);
 
-  const highlightRenderer = useMemo(
-    () =>
-      activeCitation ? makeHighlightRenderer(activeCitation.citedText) : null,
-    [activeCitation],
-  );
+  // Resolve which text items of the cited page make up the quote. The
+  // plan is keyed to the citation so a stale plan is never applied
+  // (no synchronous state reset needed when the citation clears).
+  const [highlightState, setHighlightState] = useState<{
+    page: number;
+    citedText: string;
+    plan: HighlightPlan;
+  } | null>(null);
+  useEffect(() => {
+    if (!pdfDoc || !activeCitation) return;
+    const { page, citedText } = activeCitation;
+    let cancelled = false;
+    pdfDoc
+      .getPage(page)
+      .then((pdfPage) => pdfPage.getTextContent())
+      .then((content) => {
+        if (cancelled) return;
+        setHighlightState({
+          page,
+          citedText,
+          plan: buildHighlightPlan(content.items, citedText),
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setHighlightState(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pdfDoc, activeCitation]);
+
+  const highlightPlan =
+    activeCitation &&
+    highlightState &&
+    highlightState.page === activeCitation.page &&
+    highlightState.citedText === activeCitation.citedText
+      ? highlightState.plan
+      : null;
+
+  const highlightRenderer = useMemo(() => {
+    if (!highlightPlan) return undefined;
+    return ({ str, itemIndex }: { str: string; itemIndex: number }) =>
+      renderHighlightedText(str, highlightPlan.get(itemIndex));
+  }, [highlightPlan]);
 
   const zoomIn = useCallback(
     () => {
@@ -308,11 +318,15 @@ export default function PdfViewerPane({
         {!loadError && (
           <Document
             file={{ url: pdfUrl(gameId) }}
-            onLoadSuccess={({ numPages: n }) => {
-              setNumPages(n);
+            onLoadSuccess={(doc) => {
+              setNumPages(doc.numPages);
+              setPdfDoc(doc);
               setLoadError(false);
             }}
-            onLoadError={() => setLoadError(true)}
+            onLoadError={() => {
+              setPdfDoc(null);
+              setLoadError(true);
+            }}
             loading={
               <div className="space-y-4" aria-hidden="true">
                 {Array.from({ length: 2 }, (_, i) => (
