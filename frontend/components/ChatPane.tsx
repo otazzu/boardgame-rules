@@ -56,7 +56,16 @@ export default function ChatPane({
     if (el) el.scrollTo({ top: el.scrollHeight });
   }, [messages]);
 
-  /** Mutate the last assistant message (streaming target). */
+  /**
+ * Order citations by rulebook page (left to right), keeping the
+ * backend's original index as tie-breaker for citations on the
+ * same page.
+ */
+function byPageOrder(a: Citation, b: Citation): number {
+  return a.page - b.page || (a.index ?? 0) - (b.index ?? 0);
+}
+
+/** Mutate the last assistant message (streaming target). */
   const updateLastAssistant = useCallback(
     (fn: (msg: ChatMessage) => ChatMessage) => {
       setMessages((prev) => {
@@ -247,17 +256,20 @@ export default function ChatPane({
               !msg.streaming &&
               (msg.citations?.length ?? 0) > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {msg.citations!.map((c, ci) => (
-                    <CitationBadge
-                      key={`${c.page}-${ci}`}
-                      citation={c}
-                      active={
-                        activeCitation?.page === c.page &&
-                        activeCitation.citedText === c.cited_text
-                      }
-                      onClick={() => onCitationSelect(c)}
-                    />
-                  ))}
+                  {msg
+                    .citations!.map((c, ci) => ({ c, ci }))
+                    .sort((x, y) => byPageOrder(x.c, y.c))
+                    .map(({ c, ci }) => (
+                      <CitationBadge
+                        key={`${c.page}-${ci}`}
+                        citation={c}
+                        active={
+                          activeCitation?.page === c.page &&
+                          activeCitation.citedText === c.cited_text
+                        }
+                        onClick={() => onCitationSelect(c)}
+                      />
+                    ))}
                 </div>
               )}
           </div>

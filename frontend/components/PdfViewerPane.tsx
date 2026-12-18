@@ -85,14 +85,26 @@ export default function PdfViewerPane({
   // the cited page without a cascading effect.
   const [syncedCitation, setSyncedCitation] =
     useState<ActiveCitation | null>(null);
-  /** Pending scroll target; the nonce lets the same page re-scroll. */
-  const [scrollReq, setScrollReq] = useState({ page: 1, nonce: 0 });
+  /**
+   * Pending scroll target; the nonce lets the same page re-scroll.
+   * `citation` marks jumps triggered by a citation click: those refine
+   * the scroll to the highlighted fragment instead of the page top.
+   */
+  const [scrollReq, setScrollReq] = useState({
+    page: 1,
+    nonce: 0,
+    citation: false,
+  });
   if (activeCitation !== syncedCitation) {
     setSyncedCitation(activeCitation);
     if (activeCitation) {
       setPageNumber(activeCitation.page);
       setPageInput(String(activeCitation.page));
-      setScrollReq((prev) => ({ page: activeCitation.page, nonce: prev.nonce + 1 }));
+      setScrollReq((prev) => ({
+        page: activeCitation.page,
+        nonce: prev.nonce + 1,
+        citation: true,
+      }));
     }
   }
 
@@ -110,18 +122,47 @@ export default function PdfViewerPane({
 
   // Smooth-scroll to the requested page (buttons, editable indicator
   // or citation click). DOM-only effect: no state writes here.
+  // Citation jumps first align the page top and then refine to the
+  // highlighted <mark> as soon as the text layer renders it, so the
+  // user always lands on the cited fragment even mid-page.
   useEffect(() => {
-    const target = `pdf-page-${scrollReq.page}`;
+    const pageId = `pdf-page-${scrollReq.page}`;
+
+    if (!scrollReq.citation) {
+      let attempts = 0;
+      const tryScroll = () => {
+        const el = document.getElementById(pageId);
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else if (attempts++ < 10) {
+          requestAnimationFrame(tryScroll);
+        }
+      };
+      requestAnimationFrame(tryScroll);
+      return;
+    }
+
+    // The text layer renders asynchronously after the page canvas, so
+    // poll (within a ~2s budget) until the highlight mark exists.
     let attempts = 0;
-    const tryScroll = () => {
-      const el = document.getElementById(target);
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "start" });
-      } else if (attempts++ < 10) {
-        requestAnimationFrame(tryScroll);
+    let pageAligned = false;
+    const tryScrollToMark = () => {
+      const page = document.getElementById(pageId);
+      const mark = page?.querySelector(".citation-highlight");
+      if (mark) {
+        mark.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      if (page && !pageAligned) {
+        // Immediate feedback: align the page while the mark renders.
+        page.scrollIntoView({ behavior: "smooth", block: "start" });
+        pageAligned = true;
+      }
+      if (attempts++ < 120) {
+        requestAnimationFrame(tryScrollToMark);
       }
     };
-    requestAnimationFrame(tryScroll);
+    requestAnimationFrame(tryScrollToMark);
   }, [scrollReq]);
 
   const highlightRenderer = useMemo(
@@ -160,7 +201,11 @@ export default function PdfViewerPane({
     const clamped = Math.min(numPages, Math.max(1, next));
     setPageNumber(clamped);
     setPageInput(String(clamped));
-    setScrollReq((prev) => ({ page: clamped, nonce: prev.nonce + 1 }));
+    setScrollReq((prev) => ({
+      page: clamped,
+      nonce: prev.nonce + 1,
+      citation: false,
+    }));
   }
 
   const controlButton =
