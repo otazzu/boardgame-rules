@@ -28,11 +28,11 @@
     "cover_filename": "dark-souls.jpg"
   },
   {
-    "slug": "dixit",
-    "title": "Dixit",
-    "description": "Juego de narración e imaginación con cartas ilustradas: da una pista y evita ser demasiado obvio.",
-    "pdf_filename": "dixit.pdf",
-    "cover_filename": "dixit.jpg"
+    "slug": "munchkin",
+    "title": "Munchkin",
+    "description": "Juego de cartas satírico de rol donde los jugadores matan monstruos, roban tesoros y se traicionan entre sí para ser el primero en alcanzar el nivel 10",
+    "pdf_filename": "munchkin.pdf",
+    "cover_filename": "munchkin.jpg"
   },
   {
     "slug": "hamster-gangster",
