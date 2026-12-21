@@ -22,6 +22,11 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   import.meta.url,
 ).toString();
 
+// PDF.js decodes JPEG 2000 (JPX) and JBIG2 images with WebAssembly.
+// Bundlers copy the worker but not its sibling `.wasm` files, so without
+// `wasmUrl` those images fail to decode and pages render with black gaps.
+const PDF_OPTIONS = { wasmUrl: "/pdfjs/wasm/" };
+
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 3;
 const ZOOM_STEP = 1.25;
@@ -318,6 +323,7 @@ export default function PdfViewerPane({
         {!loadError && (
           <Document
             file={{ url: pdfUrl(gameId) }}
+            options={PDF_OPTIONS}
             onLoadSuccess={(doc) => {
               setNumPages(doc.numPages);
               setPdfDoc(doc);
