@@ -25,29 +25,59 @@ uv run uvicorn app.main:app --port 8000   # sirve la API
 
 ## Cargar tus propios PDFs
 
-Los reglamentos viven en `data/rulebooks/` y se versionan en git: son guías
-independientes de mecánicas. Las portadas de `data/covers/` son locales.
+El repo incluye un catálogo de **muestra** público —`data/rulebooks/` (PDFs)
+y `data/covers/` (portadas)— que es lo único que ve una demo desplegada.
+Tus propios reglamentos viven en las contrapartes **locales e ignoradas por
+git**, que nunca se commitean:
 
-1. Copia el PDF a `data/rulebooks/` con un nombre sin espacios
+| Ruta (ignorada por git)   | Contenido                |
+|---------------------------|--------------------------|
+| `data/rulebooks-local/`   | tus PDFs                 |
+| `data/covers-local/`      | tus portadas             |
+| `data/catalog-local.json` | tus entradas de catálogo |
+
+1. Crea los directorios locales (una sola vez):
+
+   ```bash
+   mkdir -p data/rulebooks-local data/covers-local
+   ```
+
+2. Copia el PDF a `data/rulebooks-local/` con un nombre sin espacios
    (por ejemplo `mi-juego.pdf`).
-2. Añade su entrada a `data/rulebooks/catalog.json`:
+3. Añade su entrada a `data/catalog-local.json` (lista JSON con el mismo
+   formato que el catálogo de muestra):
 
    ```json
-   {
-     "slug": "mi-juego",
-     "title": "Mi Juego",
-     "description": "Guía independiente de mecánicas de Mi Juego.",
-     "pdf_filename": "mi-juego.pdf",
-     "cover_filename": "mi-juego.jpg",
-     "glossary": ["término del juego"]
-   }
+   [
+     {
+       "slug": "mi-juego",
+       "title": "Mi Juego",
+       "description": "Guía independiente de mecánicas de Mi Juego.",
+       "pdf_filename": "mi-juego.pdf",
+       "cover_filename": "mi-juego.jpg",
+       "glossary": ["término del juego"]
+     }
+   ]
    ```
 
    `cover_filename` y `glossary` son opcionales.
-3. (Opcional) Copia la portada a `data/covers/`.
-4. Ejecuta `uv run python -m app.ingest`. La ingesta es idempotente (huella
-   SHA-256): solo procesa PDFs nuevos o modificados. El catálogo se relee en
-   cada petición, así que no hace falta reiniciar la API.
+4. (Opcional) Copia la portada a `data/covers-local/`.
+5. Ejecuta `uv run python -m app.ingest`. La ingesta es idempotente (huella
+   SHA-256): solo procesa PDFs nuevos o modificados. Reinicia la API
+   después: el catálogo fusionado se cachea al arrancar.
+
+### Cómo se fusionan ambos catálogos
+
+- `catalog-local.json` se fusiona con el de muestra **por `slug`**: una
+  entrada local con el mismo `slug` reemplaza a la de muestra; las demás se
+  añaden al catálogo.
+- Los archivos se resuelven **local primero**: si `mi-juego.pdf` existe en
+  `data/rulebooks-local/` se sirve ese; si no, se busca en `data/rulebooks/`.
+  Lo mismo aplica a las portadas con `covers-local/`.
+- Un `catalog-local.json` inválido se ignora con un warning en el log; el
+  catálogo de muestra sigue funcionando.
+- En producción los directorios locales no existen, así que la demo solo
+  expone los juegos de muestra.
 
 ## Comandos
 

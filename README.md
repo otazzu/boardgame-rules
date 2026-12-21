@@ -46,11 +46,14 @@ uv run uvicorn app.main:app --port 8000
 cd ../frontend && npm install && npm run dev   # http://localhost:3000
 ```
 
-Los PDF de los reglamentos son **guías independientes de mecánicas** y se versionan con el
-repositorio en `backend/data/rulebooks/`; las portadas de las cajas permanecen locales e
-ignoradas por git. Para añadir tus propios PDFs (entrada en `catalog.json`, ingesta e
-idempotencia por SHA-256), sigue los pasos de `backend/README.md`; los detalles de la
-interfaz están en `frontend/README.md`.
+El repositorio incluye un catálogo de **muestra** público en `backend/data/rulebooks/`
+(PDFs) y `backend/data/covers/` (portadas): es lo único que expone una demo desplegada.
+Tus propios reglamentos viven en las contrapartes locales e **ignoradas por git** —
+`backend/data/rulebooks-local/`, `backend/data/covers-local/` y
+`backend/data/catalog-local.json`—, que la ingesta y la API fusionan con la muestra por
+`slug`, resolviendo cada archivo primero en local (entrada en `catalog-local.json`,
+ingesta idempotente por SHA-256). Para añadir tus propios PDFs sigue los pasos de
+`backend/README.md`; los detalles de la interfaz están en `frontend/README.md`.
 
 ## Modelo de seguridad
 

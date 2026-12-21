@@ -16,6 +16,11 @@ DATA_DIR = BACKEND_DIR / "data"
 RULEBOOKS_DIR = DATA_DIR / "rulebooks"
 COVERS_DIR = DATA_DIR / "covers"
 CATALOG_PATH = RULEBOOKS_DIR / "catalog.json"
+# Git-ignored local counterparts: users drop their own PDFs, covers and
+# catalog entries here without touching the repo (see app/catalog.py).
+RULEBOOKS_LOCAL_DIR = DATA_DIR / "rulebooks-local"
+COVERS_LOCAL_DIR = DATA_DIR / "covers-local"
+CATALOG_LOCAL_PATH = DATA_DIR / "catalog-local.json"
 
 load_dotenv(BACKEND_DIR / ".env")
 

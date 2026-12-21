@@ -27,6 +27,7 @@ import openai
 import pymupdf
 
 from app import config
+from app.catalog import load_entries, rulebook_path
 from app.db import connect, ensure_schema
 
 log = logging.getLogger("app.ingest")
@@ -336,7 +337,7 @@ def ingest_game(conn, entry: dict, force: bool = False) -> str:
     after fixing extraction/chunking code so stored chunks are rebuilt).
     """
     slug = entry["slug"]
-    pdf_path = config.RULEBOOKS_DIR / entry["pdf_filename"]
+    pdf_path = rulebook_path(entry["pdf_filename"])
     if not pdf_path.is_file():
         log.warning("[%s] PDF missing: %s", slug, pdf_path)
         return "missing-pdf"
@@ -453,14 +454,17 @@ def main() -> None:
             "  OPENAI_API_KEY=<your-openai-key>\n"
             "  DATABASE_URL=postgresql://boardgame:boardgame@localhost:5432/boardgame"
         )
-    if not config.CATALOG_PATH.is_file():
-        sys.exit(f"Catalog not found: {config.CATALOG_PATH}")
+    if not config.CATALOG_PATH.is_file() and not config.CATALOG_LOCAL_PATH.is_file():
+        sys.exit(
+            f"Catalog not found: {config.CATALOG_PATH} "
+            f"(or {config.CATALOG_LOCAL_PATH})"
+        )
 
     ensure_schema()
-    catalog = json.loads(config.CATALOG_PATH.read_text(encoding="utf-8"))
+    entries = load_entries()
     outcomes: dict[str, int] = {}
     with connect() as conn:
-        for entry in catalog:
+        for entry in entries:
             outcome = ingest_game(conn, entry, force=args.force)
             outcomes[outcome] = outcomes.get(outcome, 0) + 1
     log.info("done: %s", outcomes)

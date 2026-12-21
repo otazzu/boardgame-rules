@@ -7,10 +7,13 @@ __pycache__/
 .env
 .env.local
 
-# Rulebook PDFs are independent mechanics guides: versioned with the repo.
-# Cover art stays local.
-data/covers/*
-!data/covers/.gitkeep
+# Sample rulebooks and covers (data/rulebooks/, data/covers/) are versioned
+# with the repo as the public demo content. Private additions live in the
+# git-ignored local counterparts and are merged at runtime — see "Cargar tus
+# propios PDFs" in README.md.
+data/rulebooks-local/
+data/covers-local/
+data/catalog-local.json
 
 # Generated evaluation report (local artifact)
 evaluate-report.md

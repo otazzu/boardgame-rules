@@ -8,7 +8,6 @@ LLM stage lands.
 
 from __future__ import annotations
 
-import json
 import logging
 from contextlib import asynccontextmanager
 from functools import lru_cache
@@ -21,6 +20,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app import chat, config
+from app.catalog import cover_path, load_entries, rulebook_path
 from app.db import ensure_schema
 from app.llm import AnthropicClient
 from app.retrieval import hybrid_search
@@ -28,10 +28,6 @@ from app.security import RateLimiter
 from app.store import Store
 
 log = logging.getLogger("app.main")
-
-RULEBOOKS_DIR = config.RULEBOOKS_DIR
-COVERS_DIR = config.COVERS_DIR
-CATALOG_PATH = config.CATALOG_PATH
 
 STORE = Store()
 LIMITER = RateLimiter(
@@ -41,7 +37,7 @@ LIMITER = RateLimiter(
 
 
 class GameEntry(BaseModel):
-    """One entry of data/rulebooks/catalog.json."""
+    """One merged catalog entry (sample catalog.json + catalog-local.json)."""
 
     slug: str
     title: str
@@ -67,8 +63,7 @@ class ChatRequest(BaseModel):
 
 @lru_cache(maxsize=1)
 def load_catalog() -> tuple[GameEntry, ...]:
-    raw = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
-    return tuple(GameEntry.model_validate(entry) for entry in raw)
+    return tuple(GameEntry.model_validate(entry) for entry in load_entries())
 
 
 def get_game(game_id: str) -> GameEntry:
@@ -119,7 +114,7 @@ def health() -> dict:
 def list_games() -> list[dict]:
     games = []
     for game in load_catalog():
-        pdf_path = RULEBOOKS_DIR / game.pdf_filename
+        pdf_path = rulebook_path(game.pdf_filename)
         has_pdf = pdf_path.is_file()
         games.append(
             {
@@ -136,18 +131,22 @@ def list_games() -> list[dict]:
 
 @app.get("/api/games/{game_id}/pdf")
 def get_pdf(game_id: str) -> FileResponse:
-    """Serve the original rulebook PDF straight from data/rulebooks/."""
+    """Serve the original rulebook PDF (local override first, sample fallback)."""
     game = get_game(game_id)
     # Filenames always come from the catalog, never from user input,
     # which keeps path traversal out of reach.
-    pdf_path = RULEBOOKS_DIR / game.pdf_filename
+    pdf_path = rulebook_path(game.pdf_filename)
     if not pdf_path.is_file():
         raise HTTPException(status_code=404, detail="PDF not found")
     return FileResponse(
         pdf_path,
         media_type="application/pdf",
         filename=f"{game.slug}.pdf",
-        headers={"Accept-Ranges": "bytes", "Cache-Control": "public, max-age=3600"},
+        # no-cache forces revalidation on every use: the ETag/Last-Modified
+        # pair returns 304 when the file is unchanged, so replacing a sample
+        # PDF with a local override shows up on the next reload instead of
+        # being served stale for up to an hour.
+        headers={"Accept-Ranges": "bytes", "Cache-Control": "public, no-cache"},
     )
 
 
@@ -156,13 +155,15 @@ def get_cover(game_id: str) -> FileResponse:
     game = get_game(game_id)
     if not game.cover_filename:
         raise HTTPException(status_code=404, detail="Cover not available")
-    cover_path = COVERS_DIR / game.cover_filename
-    if not cover_path.is_file():
+    path = cover_path(game.cover_filename)
+    if not path.is_file():
         raise HTTPException(status_code=404, detail="Cover not found")
-    media_type = (
-        "image/png" if cover_path.suffix.lower() == ".png" else "image/jpeg"
+    media_type = "image/png" if path.suffix.lower() == ".png" else "image/jpeg"
+    return FileResponse(
+        path,
+        media_type=media_type,
+        headers={"Cache-Control": "public, no-cache"},
     )
-    return FileResponse(cover_path, media_type=media_type)
 
 
 # --- Conversations & chat (PostgreSQL + LLM) ---
