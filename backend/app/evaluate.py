@@ -4,7 +4,8 @@ Usage: `uv run python -m app.evaluate`
 
 Requires a running PostgreSQL (ingested chunks) plus `OPENAI_API_KEY`
 (embeddings) and `ANTHROPIC_API_KEY` (generation/prefilter) in `backend/.env`.
-Runs the real pipeline and writes a summary table into `README.md`.
+Runs the real pipeline and writes a summary report into
+`backend/evaluate-report.md` (a local, gitignored artifact).
 
 Metrics:
 - "grounded" questions pass only when at least one citation is returned AND
@@ -235,40 +236,27 @@ def main() -> None:
         )
         print(f"[{'OK' if ok else 'X'}] {game_id}: {message} — {detail} ({elapsed:.2f}s)")
 
-    write_readme(rows)
+    write_report(rows)
 
 
-def write_readme(rows: list[dict]) -> None:
+def write_report(rows: list[dict]) -> None:
+    """Write the local evaluation report (gitignored, never the README)."""
     passed = sum(1 for r in rows if r["ok"])
-    header = [
-        f"\n## Evaluación ({len(rows)} preguntas)\n",
-        f"_Generado por `uv run python -m app.evaluate` — {passed}/{len(rows)} correctas._\n",
-        "\n| # | Juego | Pregunta | Esperado | Resultado | Latencia |\n",
+    lines = [
+        "# Evaluación\n\n",
+        f"_Generado por `uv run python -m app.evaluate` — "
+        f"{passed}/{len(rows)} correctas._\n\n",
+        "| # | Juego | Pregunta | Esperado | Resultado | Latencia |\n",
         "|---|-------|----------|----------|-----------|----------|\n",
     ]
-    lines = []
     for i, r in enumerate(rows, 1):
         lines.append(
             f"| {i} | {r['game']} | {r['question']} | {r['expected']} | "
             f"{'✅' if r['ok'] else '❌ ' + r['detail']} | {r['latency_s']}s |\n"
         )
-    section = "".join(header + lines) + "\n"
-
-    readme = config.BACKEND_DIR / "README.md"
-    content = readme.read_text(encoding="utf-8")
-    start_marker = "<!-- evaluate:start -->"
-    end_marker = "<!-- evaluate:end -->"
-    if start_marker in content:
-        before = content.split(start_marker, 1)[0]
-        after = content.split(end_marker, 1)[1]
-        readme.write_text(
-            before + start_marker + section + end_marker + after, encoding="utf-8"
-        )
-    else:
-        readme.write_text(
-            content + start_marker + section + end_marker, encoding="utf-8"
-        )
-    print(f"\nTabla escrita en {readme}")
+    report = config.BACKEND_DIR / "evaluate-report.md"
+    report.write_text("".join(lines), encoding="utf-8")
+    print(f"\nInforme escrito en {report}")
 
 
 if __name__ == "__main__":

@@ -19,7 +19,8 @@ frontend (Next.js 16, React 19)
 
 backend (FastAPI + uv, Python 3.12)
    ├─ ingest:   PyMuPDF extraction -> reading-order paragraphs -> chunks -> embeddings
-   ├─ retrieval: semantic (cosine) + lexical (ts_rank_cd es/simple) fused with RRF (k=60)
+   ├─ retrieval: semantic (cosine) + lexical (stem-OR, ts_rank_cd) fused with RRF (k=60),
+   │             neighbour expansion and small-document bypass
    ├─ chat:     rate limit -> prefilter -> threshold gate -> cited generation -> stream gate
    └─ store:    PostgreSQL 17 + pgvector (games, document_chunks, conversations,
                 messages, security_events)
@@ -45,9 +46,11 @@ uv run uvicorn app.main:app --port 8000
 cd ../frontend && npm install && npm run dev   # http://localhost:3000
 ```
 
-Los PDF de los reglamentos y las portadas están **protegidos por derechos de autor e ignorados por git**: viven en
-`backend/data/` solo en tu máquina. Consulta `backend/README.md` para el diseño de los datos
-y `frontend/README.md` para los detalles de la interfaz.
+Los PDF de los reglamentos son **guías independientes de mecánicas** y se versionan con el
+repositorio en `backend/data/rulebooks/`; las portadas de las cajas permanecen locales e
+ignoradas por git. Para añadir tus propios PDFs (entrada en `catalog.json`, ingesta e
+idempotencia por SHA-256), sigue los pasos de `backend/README.md`; los detalles de la
+interfaz están en `frontend/README.md`.
 
 ## Modelo de seguridad
 
@@ -80,24 +83,17 @@ de la prosa del modelo.
 cd backend && uv run python -m app.evaluate
 ```
 
-Ejecuta 15 preguntas (nombres propios, seguimientos, preguntas sin respuesta) por el
-pipeline real y escribe una tabla en `backend/README.md`. Una pregunta fundamentada
-aprueba solo cuando se devuelve al menos una cita **y** todo el texto citado
-se encuentra en la página citada de la base de datos; un rechazo aprueba solo cuando se devuelve
-el fallback fijo de la política — un error del proveedor nunca se cuenta como
-aprobación.
+Ejecuta el set dorado de preguntas (fundamentadas, seguimientos, rechazos) por el
+pipeline real y escribe el informe en `backend/evaluate-report.md`, un artefacto local
+ignorado por git. Una pregunta fundamentada aprueba solo cuando se devuelve al menos una
+cita **y** todo el texto citado se encuentra en la página citada de la base de datos
+**y** la respuesta contiene la frase exigida (`must_contain`); un rechazo aprueba solo
+cuando se devuelve el fallback fijo de la política — un error del proveedor nunca se
+cuenta como aprobación.
 
 ## Pruebas
 
 ```bash
-cd backend && uv run pytest      # 61 tests, no network, no database
+cd backend && uv run pytest      # 83 tests, no network, no database
 cd frontend && npm run lint && npm run build
 ```
-
-## Límites conocidos
-
-- Escala de portafolio, un solo worker: el límite de tasa y las cachés están en proceso.
-- La compuerta de flujo canjea recall por precisión: una respuesta correcta sin
-  cita se descarta en lugar de mostrarse sin verificar.
-- El caché de resultados de consulta está ausente a propósito; los embeddings y el caché de prompts
-  reducen el costo de las repeticiones en su lugar.

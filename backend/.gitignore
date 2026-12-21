@@ -7,7 +7,10 @@ __pycache__/
 .env
 .env.local
 
-# Copyrighted rulebook PDFs and cover art stay local, never committed
-data/rulebooks/*.pdf
+# Rulebook PDFs are independent mechanics guides: versioned with the repo.
+# Cover art stays local.
 data/covers/*
 !data/covers/.gitkeep
+
+# Generated evaluation report (local artifact)
+evaluate-report.md
