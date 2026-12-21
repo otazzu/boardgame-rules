@@ -1,4 +1,4 @@
-"""Evaluation harness: 15 questions -> per-page citation accuracy table.
+"""Evaluation harness: golden questions -> per-page citation accuracy table.
 
 Usage: `uv run python -m app.evaluate`
 
@@ -9,7 +9,11 @@ Runs the real pipeline and writes a summary table into `README.md`.
 Metrics:
 - "grounded" questions pass only when at least one citation is returned AND
   every cited_text is verifiably present on its cited page (checked against
-  the stored paragraphs, not the model's word).
+  the stored paragraphs, not the model's word). Entries may add a
+  `must_contain` phrase: the answer text must also contain it (case
+  insensitive), so an answer that merely cites an orphaned heading while
+  claiming "the text is not included" no longer passes (sushi-go
+  tie-break regression).
 - "rejected" questions pass when the pipeline emits the fixed fallback
   (blocked out-of-scope, or no chunk above the similarity threshold).
 - latency is measured end to end per question.
@@ -30,7 +34,9 @@ from app.retrieval import hybrid_search
 from app.security import RateLimiter
 from app.store import Store
 
-# (game_id, expectation, message) — expectation is "grounded" or "rejected".
+# (game_id, expectation, message[, must_contain]) — expectation is
+# "grounded" or "rejected"; the optional 4th element is a case-insensitive
+# phrase the grounded answer must contain.
 # The two follow-ups are consecutive entries for the same game, so they share
 # a conversation and exercise the `consulta_autonoma` rewriting.
 QUESTIONS = [
@@ -40,11 +46,14 @@ QUESTIONS = [
     ("pandemic", "grounded", "¿Qué pasa si no quedan suficientes cubos de enfermedad?"),
     ("bloodborne", "grounded", "¿Cómo se mueve un cazador en Bloodborne?"),
     ("dark-souls", "grounded", "¿Qué se necesita para subir de nivel?"),
-    ("dixit", "grounded", "¿Cuántas cartas se reparten al principio?"),
+    ("munchkin", "grounded", "¿Cuántas cartas se reparten al principio?"),
     ("mysterium", "grounded", "¿Cómo comunica el fantasma sus pistas?"),
     ("bang", "grounded", "¿Cuál es el objetivo de cada rol?"),
     ("stella", "grounded", "¿Qué son las cartas Palabra?"),
     ("sushi-go", "grounded", "¿Cuántas cartas se juegan por ronda?"),
+    # Regression (2026-12-18): retrieval dropped the tie-break chunk and
+    # the answer cited the orphaned heading claiming the text was missing.
+    ("sushi-go", "grounded", "¿Qué pasa si en el resultado final se empata?", "Pudin"),
     ("hamster-gangster", "grounded", "¿Cómo se mueve el hámster?"),
     ("catan", "rejected", "¿Cuál es la capital de Australia?"),
     ("pandemic", "rejected", "¿Cómo se enciende el motor de un coche?"),
@@ -109,12 +118,19 @@ def judge(
     fallback: str | None,
     citations: list[tuple[int, str]],
     verify,
+    answer_text: str = "",
+    must_contain: str | None = None,
 ) -> tuple[bool, str]:
     """Classify one answer. Pure: `verify` is a callable returning (ok, detail).
 
     An API/provider error is NEVER a pass: `ERROR_MSG` is a failure for both
     expectations, because a rejection must come from an intentional policy
     fallback (out-of-scope or below-threshold), not from a crash.
+
+    `must_contain` (case-insensitive) proves a grounded answer actually
+    addresses the question: the sushi-go tie-break regression cited an
+    orphaned heading while answering "not in the fragments", and a
+    citations-only check passed it.
     """
     if fallback == security.ERROR_MSG:
         return False, "error de API"
@@ -123,6 +139,8 @@ def judge(
         # report WHICH message instead of a generic "sin citas".
         if fallback is not None:
             return False, fallback
+        if must_contain and must_contain.casefold() not in (answer_text or "").casefold():
+            return False, f"la respuesta no contiene {must_contain!r}"
         return verify()
     expected_rejections = {
         security.OUT_OF_SCOPE_TEMPLATE.format(game=game_title),
@@ -136,7 +154,7 @@ def judge(
 
 
 def preflight_auth(llm: AnthropicClient) -> None:
-    """Fail fast on a bad key so the 15-question run is not a wall of 401s."""
+    """Fail fast on a bad key so the golden-question run is not a wall of 401s."""
     import anthropic
 
     try:
@@ -171,7 +189,8 @@ def main() -> None:
     rows = []
     conversation: dict[str, str | None] = {}
 
-    for game_id, expectation, message in QUESTIONS:
+    for game_id, expectation, message, *rest in QUESTIONS:
+        must_contain = rest[0] if rest else None
         start = time.perf_counter()
         frames = list(
             chat_stream(
@@ -200,6 +219,8 @@ def main() -> None:
             lambda game_id=game_id, citations=citations: verify_citations(
                 game_id, citations
             ),
+            answer_text=text,
+            must_contain=must_contain,
         )
 
         rows.append(
@@ -220,7 +241,7 @@ def main() -> None:
 def write_readme(rows: list[dict]) -> None:
     passed = sum(1 for r in rows if r["ok"])
     header = [
-        "\n## Evaluación (15 preguntas)\n",
+        f"\n## Evaluación ({len(rows)} preguntas)\n",
         f"_Generado por `uv run python -m app.evaluate` — {passed}/{len(rows)} correctas._\n",
         "\n| # | Juego | Pregunta | Esperado | Resultado | Latencia |\n",
         "|---|-------|----------|----------|-----------|----------|\n",

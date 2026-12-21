@@ -37,6 +37,15 @@ EMBEDDING_DIMENSIONS = int(os.environ.get("EMBEDDING_DIMENSIONS", "1536"))
 MIN_SIMILARITY_THRESHOLD = float(os.environ.get("MIN_SIMILARITY_THRESHOLD", "0.30"))
 RRF_K = int(os.environ.get("RRF_K", "60"))
 RETRIEVAL_LIMIT = int(os.environ.get("RETRIEVAL_LIMIT", "8"))
+# Neighbour expansion: for every fused hit, also fetch chunk_index±radius
+# (same game) so a retrieved heading always arrives with its body. 0
+# disables the expansion.
+NEIGHBOR_RADIUS = int(os.environ.get("NEIGHBOR_RADIUS", "1"))
+# Small-document bypass: when a rulebook has at most this many chunks,
+# send ALL of them to the LLM in document order instead of ranking —
+# short rulebooks fit the context easily and ranking can only lose
+# answers. 0 disables the bypass.
+SMALL_DOC_MAX_CHUNKS = int(os.environ.get("SMALL_DOC_MAX_CHUNKS", "16"))
 
 # --- Generation ---
 ANSWER_MAX_TOKENS = int(os.environ.get("ANSWER_MAX_TOKENS", "2048"))

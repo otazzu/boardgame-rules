@@ -273,6 +273,11 @@ def build_chunks(paragraphs: list[Paragraph]) -> list[Chunk]:
     for p in paragraphs:
         if p.section:
             current_section = p.section
+            # A heading always opens a new chunk: it must never end up as
+            # the last paragraph of the previous chunk, or retrieval can
+            # surface the heading without its body (sushi-go tie-break
+            # regression).
+            flush()
         cost = len(p.text) + 2
         pages = {q.page for q in current} | {p.page}
         if current and (
@@ -285,6 +290,20 @@ def build_chunks(paragraphs: list[Paragraph]) -> list[Chunk]:
         current_chars += cost
     flush()
     return chunks
+
+
+def embedding_text(chunk: Chunk) -> str:
+    """Text sent to the embedder: the active section heads the chunk.
+
+    Chunks that start mid-section (forced by the size/page caps) would
+    otherwise be embedded without any heading context, weakening their
+    similarity to questions phrased with section words ("desempate",
+    "final de partida"). The stored `text`/`paragraphs` stay untouched so
+    citation resolution keeps matching the exact page fragments.
+    """
+    if chunk.section and not chunk.text.startswith(chunk.section):
+        return f"{chunk.section}\n{chunk.text}"
+    return chunk.text
 
 
 def sha256_file(path: Path) -> str:
@@ -359,7 +378,7 @@ def ingest_game(conn, entry: dict, force: bool = False) -> str:
         len(paragraphs),
         len(chunks),
     )
-    vectors = embed_texts([c.text for c in chunks])
+    vectors = embed_texts([embedding_text(c) for c in chunks])
 
     with conn.transaction():
         conn.execute(

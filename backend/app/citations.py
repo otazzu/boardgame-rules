@@ -53,13 +53,23 @@ def resolve_citations(
         end = min(len(blocks), end)
         if start >= end:
             continue
-        page = blocks[start].page
-        cited_text = "\n".join(b.text for b in blocks[start:end]).strip()
-        if not cited_text:
-            continue
-        key = (page, cited_text)
-        if key in seen:
-            continue
-        seen.add(key)
-        resolved.append({"page": page, "cited_text": cited_text})
+        # Group the cited range into contiguous page segments: a chunk may
+        # span two pages, and a citation concatenating paragraphs from
+        # different pages would match no single page's text (it fails the
+        # evaluator's verification and cannot be highlighted in the viewer).
+        segments: list[tuple[int, list[str]]] = []
+        for b in blocks[start:end]:
+            if segments and segments[-1][0] == b.page:
+                segments[-1][1].append(b.text)
+            else:
+                segments.append((b.page, [b.text]))
+        for page, texts in segments:
+            cited_text = "\n".join(texts).strip()
+            if not cited_text:
+                continue
+            key = (page, cited_text)
+            if key in seen:
+                continue
+            seen.add(key)
+            resolved.append({"page": page, "cited_text": cited_text})
     return resolved

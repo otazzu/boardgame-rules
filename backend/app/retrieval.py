@@ -107,16 +107,36 @@ def semantic_search(
 def lexical_search(
     conn: psycopg.Connection, game_id: str, query: str, limit: int
 ) -> dict[int, tuple]:
-    """Full-text top-N over the spanish + simple tsvector columns."""
+    """Full-text top-N over the spanish + simple tsvector columns.
+
+    The question is stemmed and OR-joined instead of using
+    plainto_tsquery: plainto ANDs every content word of a conversational
+    question ('pas' & 'result' & 'final' & 'empat'), and rule text almost
+    never contains the interrogative phrasing, so the AND semantics
+    returned zero rows and the "hybrid" search silently degraded to
+    semantic-only (sushi-go tie-break regression). OR semantics restore
+    the lexical signal: exact rule words like "empate" or "Pudin" match
+    even when "pasa"/"resultado" do not appear in the rulebook.
+    """
     rows = conn.execute(
         f"""
+        WITH terms_spanish AS (
+            SELECT string_agg(quote_literal(lex), ' | ') AS or_query
+            FROM unnest(tsvector_to_array(to_tsvector('spanish', %(q)s))) AS lex
+        ),
+        terms_simple AS (
+            SELECT string_agg(quote_literal(lex), ' | ') AS or_query
+            FROM unnest(tsvector_to_array(to_tsvector('simple', %(q)s))) AS lex
+        )
         SELECT {CHUNK_COLUMNS},
-               ts_rank_cd(tsv_spanish, plainto_tsquery('spanish', %(q)s))
-             + ts_rank_cd(tsv_simple,  plainto_tsquery('simple',  %(q)s)) AS rank
+               coalesce(ts_rank_cd(tsv_spanish, to_tsquery('spanish', tsp.or_query)), 0)
+             + coalesce(ts_rank_cd(tsv_simple,  to_tsquery('simple',  tsi.or_query)), 0) AS rank
         FROM document_chunks
+        CROSS JOIN terms_spanish tsp
+        CROSS JOIN terms_simple tsi
         WHERE game_id = %(game_id)s
-          AND (tsv_spanish @@ plainto_tsquery('spanish', %(q)s)
-            OR tsv_simple  @@ plainto_tsquery('simple',  %(q)s))
+          AND (tsv_spanish @@ to_tsquery('spanish', tsp.or_query)
+            OR tsv_simple  @@ to_tsquery('simple',  tsi.or_query))
         ORDER BY rank DESC
         LIMIT %(limit)s
         """,
@@ -144,15 +164,101 @@ def cosine_for_ids(
     return {row[0]: float(row[1]) for row in rows}
 
 
+# --- retrieval safety nets (sushi-go tie-break regression) ---
+
+
+def missing_neighbors(hit_indices: list[int], radius: int = 1) -> list[int]:
+    """Chunk indices within `radius` of a hit that are not hits themselves.
+
+    Chunking can leave a heading at the end of one chunk and its body in
+    the next; expanding each hit with its neighbours guarantees that a
+    retrieved heading always arrives together with its body. radius=0
+    disables the expansion.
+    """
+    hits = set(hit_indices)
+    out: set[int] = set()
+    for h in hits:
+        for d in range(-radius, radius + 1):
+            if d:
+                n = h + d
+                if n >= 0 and n not in hits:
+                    out.add(n)
+    return sorted(out)
+
+
+def small_doc_bypass(total_chunks: int, max_chunks: int) -> bool:
+    """True when the whole rulebook fits the chunk budget (0 disables).
+
+    Short rulebooks cost a few thousand tokens in full; ranking them can
+    only lose answers, never add relevance.
+    """
+    return 0 < max_chunks and total_chunks <= max_chunks
+
+
+def count_chunks(conn: psycopg.Connection, game_id: str) -> int:
+    return conn.execute(
+        "SELECT count(*) FROM document_chunks WHERE game_id = %(g)s", {"g": game_id}
+    ).fetchone()[0]
+
+
+def fetch_all_chunks(conn: psycopg.Connection, game_id: str) -> list[tuple]:
+    """Every chunk of a game in document order."""
+    return conn.execute(
+        f"SELECT {CHUNK_COLUMNS} FROM document_chunks "
+        "WHERE game_id = %(g)s ORDER BY chunk_index",
+        {"g": game_id},
+    ).fetchall()
+
+
+def fetch_chunks_by_indices(
+    conn: psycopg.Connection, game_id: str, indices: list[int]
+) -> list[tuple]:
+    """Chunks at the given indices (missing indices are simply absent)."""
+    if not indices:
+        return []
+    return conn.execute(
+        f"SELECT {CHUNK_COLUMNS} FROM document_chunks "
+        "WHERE game_id = %(g)s AND chunk_index = ANY(%(idx)s) "
+        "ORDER BY chunk_index",
+        {"g": game_id, "idx": indices},
+    ).fetchall()
+
+
 def hybrid_search(
     game_id: str,
     query: str,
     limit: int | None = None,
     pool: int = 20,
 ) -> HybridResult:
-    """Run both searches in parallel, fuse with RRF and gate by threshold."""
+    """Run both searches in parallel, fuse with RRF and gate by threshold.
+
+    Two safety nets added after the sushi-go tie-break regression (the
+    answer chunk existed but never reached the LLM context):
+    - small-document bypass: when the whole rulebook fits the chunk
+      budget, every chunk is sent in document order and ranking is
+      skipped entirely;
+    - neighbour expansion: each fused hit also pulls chunk_index±radius
+      so a retrieved heading always arrives with its body.
+    The similarity gate always reflects the direct hits (never the
+    expanded context), so "not found in the rulebook" keeps its meaning.
+    """
     limit = limit or config.RETRIEVAL_LIMIT
     query_vector = embed_query(query)
+
+    with connect() as conn:
+        total = count_chunks(conn, game_id)
+
+    if small_doc_bypass(total, config.SMALL_DOC_MAX_CHUNKS):
+        with connect() as conn:
+            rows = fetch_all_chunks(conn, game_id)
+            cosines = cosine_for_ids(conn, [r[0] for r in rows], query_vector)
+        chunks = [_row_to_chunk(r, cosines.get(r[0], 0.0)) for r in rows]
+        best = max((c.cosine for c in chunks), default=0.0)
+        return HybridResult(
+            chunks=chunks,
+            best_cosine=best,
+            above_threshold=best >= config.MIN_SIMILARITY_THRESHOLD,
+        )
 
     def run_semantic() -> dict[int, tuple[tuple, float]]:
         with connect() as conn:
@@ -189,9 +295,22 @@ def hybrid_search(
             cosine = extra_cosines.get(chunk_id, 0.0)
         chunks.append(_row_to_chunk(row, cosine))
 
+    # The gate reflects the direct hits only; expansion adds context.
     best = max((c.cosine for c in chunks), default=0.0)
-    return HybridResult(
-        chunks=chunks,
-        best_cosine=best,
-        above_threshold=best >= config.MIN_SIMILARITY_THRESHOLD,
-    )
+    above = best >= config.MIN_SIMILARITY_THRESHOLD
+
+    if config.NEIGHBOR_RADIUS > 0:
+        wanted = missing_neighbors(
+            [c.chunk_index for c in chunks], config.NEIGHBOR_RADIUS
+        )[:limit]
+        if wanted:
+            with connect() as conn:
+                rows = fetch_chunks_by_indices(conn, game_id, wanted)
+                nbr_cosines = cosine_for_ids(
+                    conn, [r[0] for r in rows], query_vector
+                )
+            chunks += [
+                _row_to_chunk(r, nbr_cosines.get(r[0], 0.0)) for r in rows
+            ]
+
+    return HybridResult(chunks=chunks, best_cosine=best, above_threshold=above)

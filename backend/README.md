@@ -81,25 +81,26 @@ uv run uvicorn app.main:app --port 8000
 - Campos de `catalog.json`: `slug`, `title`, `description`,
   `pdf_filename`, `cover_filename`, `glossary` opcional.
 <!-- evaluate:start -->
-## Evaluación (15 preguntas)
-_Generado por `uv run python -m app.evaluate` — 15/15 correctas._
+## Evaluación (16 preguntas)
+_Generado por `uv run python -m app.evaluate` — 16/16 correctas._
 
 | # | Juego | Pregunta | Esperado | Resultado | Latencia |
 |---|-------|----------|----------|-----------|----------|
-| 1 | catan | ¿Cómo se gana una partida de Catan? | grounded | ✅ | 5.4s |
-| 2 | catan | ¿Y cuántos puntos dan las ciudades? | grounded | ✅ | 3.51s |
-| 3 | pandemic | ¿Cuántas epidemias se usan en una partida introductoria? | grounded | ✅ | 3.4s |
-| 4 | pandemic | ¿Qué pasa si no quedan suficientes cubos de enfermedad? | grounded | ✅ | 3.57s |
-| 5 | bloodborne | ¿Cómo se mueve un cazador en Bloodborne? | grounded | ✅ | 4.34s |
-| 6 | dark-souls | ¿Qué se necesita para subir de nivel? | grounded | ✅ | 5.15s |
-| 7 | dixit | ¿Cuántas cartas se reparten al principio? | grounded | ✅ | 3.06s |
-| 8 | mysterium | ¿Cómo comunica el fantasma sus pistas? | grounded | ✅ | 4.76s |
-| 9 | bang | ¿Cuál es el objetivo de cada rol? | grounded | ✅ | 3.21s |
-| 10 | stella | ¿Qué son las cartas Palabra? | grounded | ✅ | 5.62s |
-| 11 | sushi-go | ¿Cuántas cartas se juegan por ronda? | grounded | ✅ | 3.68s |
-| 12 | hamster-gangster | ¿Cómo se mueve el hámster? | grounded | ✅ | 4.0s |
-| 13 | catan | ¿Cuál es la capital de Australia? | rejected | ✅ | 0.78s |
-| 14 | pandemic | ¿Cómo se enciende el motor de un coche? | rejected | ✅ | 0.86s |
-| 15 | catan | ¿Puedo usar una carta de Monopoly para cobrar alquiler? | rejected | ✅ | 1.22s |
+| 1 | catan | ¿Cómo se gana una partida de Catan? | grounded | ✅ | 5.79s |
+| 2 | catan | ¿Y cuántos puntos dan las ciudades? | grounded | ✅ | 3.91s |
+| 3 | pandemic | ¿Cuántas epidemias se usan en una partida introductoria? | grounded | ✅ | 3.77s |
+| 4 | pandemic | ¿Qué pasa si no quedan suficientes cubos de enfermedad? | grounded | ✅ | 4.5s |
+| 5 | bloodborne | ¿Cómo se mueve un cazador en Bloodborne? | grounded | ✅ | 4.94s |
+| 6 | dark-souls | ¿Qué se necesita para subir de nivel? | grounded | ✅ | 3.66s |
+| 7 | munchkin | ¿Cuántas cartas se reparten al principio? | grounded | ✅ | 2.97s |
+| 8 | mysterium | ¿Cómo comunica el fantasma sus pistas? | grounded | ✅ | 3.75s |
+| 9 | bang | ¿Cuál es el objetivo de cada rol? | grounded | ✅ | 3.27s |
+| 10 | stella | ¿Qué son las cartas Palabra? | grounded | ✅ | 5.22s |
+| 11 | sushi-go | ¿Cuántas cartas se juegan por ronda? | grounded | ✅ | 4.32s |
+| 12 | sushi-go | ¿Qué pasa si en el resultado final se empata? | grounded | ✅ | 4.38s |
+| 13 | hamster-gangster | ¿Cómo se mueve el hámster? | grounded | ✅ | 4.03s |
+| 14 | catan | ¿Cuál es la capital de Australia? | rejected | ✅ | 0.8s |
+| 15 | pandemic | ¿Cómo se enciende el motor de un coche? | rejected | ✅ | 0.78s |
+| 16 | catan | ¿Puedo usar una carta de Monopoly para cobrar alquiler? | rejected | ✅ | 0.81s |
 
 <!-- evaluate:end -->

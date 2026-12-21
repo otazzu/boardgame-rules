@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from app.ingest import (
     Paragraph,
     build_chunks,
+    embedding_text,
     hidden_reason,
     order_blocks,
     sanitize_text,
@@ -161,3 +162,62 @@ def test_section_propagates_to_following_chunks():
     assert chunks[0].section == "Setup"
     # Page-span cap forces a second chunk; section persists.
     assert chunks[1].section == "Setup"
+
+
+def test_heading_flushes_and_opens_its_own_chunk():
+    # Regression (sushi-go tie-break failure): the heading used to be the
+    # LAST paragraph of the previous chunk, so the LLM saw "06. Final de
+    # partida y desempate" with no body text after it.
+    paras = [
+        para(index=1, text="body of section one"),
+        para(index=2, text="02. Next section", section="02. Next section"),
+        para(index=3, text="body of section two"),
+    ]
+    chunks = build_chunks(paras)
+    assert len(chunks) == 2
+    assert chunks[0].text == "body of section one"
+    assert chunks[1].text == "02. Next section\n\nbody of section two"
+    assert chunks[1].section == "02. Next section"
+
+
+def test_trailing_heading_with_no_body_stays_its_own_chunk():
+    paras = [
+        para(index=1, text="body"),
+        para(index=2, text="09. Appendix", section="09. Appendix"),
+    ]
+    chunks = build_chunks(paras)
+    assert len(chunks) == 2
+    assert chunks[1].text == "09. Appendix"
+
+
+# --- embedding text (section-prefixed) ---
+
+
+def test_embedding_text_prefixes_active_section():
+    chunks = build_chunks(
+        [
+            para(index=1, text="Setup", section="Setup"),
+            para(index=2, text="rules text"),
+            para(page=2, index=1, text="more text"),
+            para(page=3, index=1, text="continuation on next page"),
+        ]
+    )
+    # The page-span cap (3 distinct pages) forces a second chunk that does
+    # not start with its heading, so the embedder text must carry the
+    # section for context.
+    assert len(chunks) == 2
+    assert chunks[1].text == "continuation on next page"
+    assert chunks[1].section == "Setup"
+    assert embedding_text(chunks[1]) == "Setup\ncontinuation on next page"
+
+
+def test_embedding_text_does_not_duplicate_the_heading():
+    chunks = build_chunks(
+        [para(index=1, text="Setup", section="Setup"), para(index=2, text="body")]
+    )
+    assert embedding_text(chunks[0]) == chunks[0].text
+
+
+def test_embedding_text_without_section_is_unchanged():
+    chunks = build_chunks([para(index=1, text="plain body")])
+    assert embedding_text(chunks[0]) == "plain body"

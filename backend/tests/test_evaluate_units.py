@@ -65,3 +65,58 @@ def test_grounded_delegates_to_verifier():
     assert (ok, detail) == (True, "1 citas verificadas")
     ok, detail = judge("grounded", "Catan", None, [], verify_fail)
     assert (ok, detail) == (False, "sin citas")
+
+
+# --- answer content check (P4 regression: sushi-go tie-break) ---
+# A cited answer that merely quotes an orphaned heading used to pass as
+# "grounded"; must_contain now proves the answer actually addresses it.
+
+
+def test_grounded_fails_when_required_content_is_missing():
+    ok, detail = judge(
+        "grounded",
+        "Sushi Go!",
+        None,
+        [(4, "06. Final de partida y desempate")],
+        verify_ok,
+        answer_text="Los fragmentos no contienen la regla de desempate.",
+        must_contain="Pudin",
+    )
+    assert ok is False
+    assert "Pudin" in detail
+
+
+def test_grounded_passes_when_required_content_is_present():
+    ok, detail = judge(
+        "grounded",
+        "Sushi Go!",
+        None,
+        [(4, "gana el jugador que posea más cartas de Pudin")],
+        verify_ok,
+        answer_text="Gana quien tenga más cartas de pudin.",
+        must_contain="Pudin",
+    )
+    assert (ok, detail) == (True, "1 citas verificadas")
+
+
+def test_grounded_without_must_contain_keeps_old_behaviour():
+    ok, detail = judge(
+        "grounded", "Catan", None, [(3, "texto")], verify_ok, answer_text=""
+    )
+    assert (ok, detail) == (True, "1 citas verificadas")
+
+
+def test_content_check_runs_before_citation_verification():
+    # A wrong answer with no verifiable citation reports the content miss,
+    # which is the more actionable diagnostic.
+    ok, detail = judge(
+        "grounded",
+        "Sushi Go!",
+        None,
+        [],
+        verify_fail,
+        answer_text="No hay regla al respecto.",
+        must_contain="Pudin",
+    )
+    assert ok is False
+    assert "Pudin" in detail
