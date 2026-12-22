@@ -227,7 +227,10 @@ export default function PdfViewerPane({
     "flex h-8 items-center justify-center rounded-md px-2 text-sm text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30";
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
+    <div
+      className="flex h-full min-h-0 flex-col bg-background"
+      data-pdf-viewer="root"
+    >
       {/* Viewer toolbar */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/5 bg-surface px-3 py-1.5">
         <div className="flex items-center gap-1">
