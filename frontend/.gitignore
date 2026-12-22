@@ -37,6 +37,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# amplify (build output from the Next.js adapter)
+/.amplify/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

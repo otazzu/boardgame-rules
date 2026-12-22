@@ -1,0 +1,10 @@
+# Exclusions for `aws amplifygen3 deploy --filter frontend` (upload root = repo root).
+# Only the Next.js frontend is built and hosted by Amplify.
+.git/
+backend/
+odd/
+.atl/
+frontend/node_modules/
+frontend/.next/
+frontend/.amplify/
+frontend/.env*

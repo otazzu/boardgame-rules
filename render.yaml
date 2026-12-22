@@ -1,0 +1,27 @@
+# Render Blueprint for the boardgame-rules FastAPI backend.
+# Docs: https://render.com/docs/blueprint-spec
+#
+# Free plan notes:
+# - The pre-deploy command is paid-only, so the idempotent ingestion runs at
+#   the end of the build command instead (it skips PDFs whose SHA-256 is
+#   already indexed, so later deploys are a fast no-op on the LLM API).
+# - Render enables uv automatically because backend/uv.lock is in the
+#   service root (rootDir: backend).
+services:
+  - type: web
+    name: boardgame-rules-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: uv sync --locked && uv run python -m app.ingest
+    startCommand: uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: FRONTEND_ORIGIN
+        sync: false

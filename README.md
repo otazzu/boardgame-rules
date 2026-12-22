@@ -100,3 +100,8 @@ cuenta como aprobación.
 cd backend && uv run pytest      # 83 tests, no network, no database
 cd frontend && npm run lint && npm run build
 ```
+
+## Despliegue
+
+Guía paso a paso con servicios gratuitos (Neon + Render + AWS Amplify
+Gen 3): [DEPLOY.md](DEPLOY.md).
