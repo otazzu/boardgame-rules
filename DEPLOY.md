@@ -125,17 +125,22 @@ Pasos:
 
 ## Paso 4 — Cerrar el CORS (backend ↔ frontend)
 
-El backend solo acepta el origen de `FRONTEND_ORIGIN` (sin barra final):
+El backend acepta los orígenes declarados en `FRONTEND_ORIGIN`
+(separados por comas, sin barra final):
 
-1. En Render → tu servicio → **Environment**, edita `FRONTEND_ORIGIN` con la
-   URL que imprimió el paso 3 (`https://boardgame-rules.amplify.app`).
+1. En Render → tu servicio → **Environment**, edita `FRONTEND_ORIGIN` con
+   los orígenes que quieras permitir, por ejemplo producción y la URL de
+   preview de Amplify en una sola variable:
+   ```
+   https://boardgame-rules.amplify.app,https://preview-mxsx--boardgame-rules.amplify.app
+   ```
+   El backend recorta espacios y barras finales y descarta duplicados.
    Guarda: Render redepliega solo (la ingesta del build se salta todo).
 2. Verifica abriendo la URL del frontend → catálogo visible → abre un juego
    → pregunta al chat.
 
-Si vas a usar la URL de preview de Amplify, pon esa como `FRONTEND_ORIGIN`
-mientras pruebas y cámbiala por la de producción al terminar (es un solo
-origen a la vez).
+Si solo necesitas un origen (producción), `FRONTEND_ORIGIN` con un único
+valor sigue funcionando igual que antes.
 
 ## Paso 5 (opcional) — Deploys automáticos desde GitHub
 

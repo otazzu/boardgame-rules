@@ -94,11 +94,12 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="boardgame-rules API", version="0.3.0", lifespan=lifespan)
 
 
-# CORS is restricted to the local frontend origin: the browser calls
-# localhost:3000 -> localhost:8000, and the backend must accept it.
+# CORS is restricted to the origins in FRONTEND_ORIGIN (comma-separated,
+# e.g. production + Amplify preview). Browsers call localhost:3000 ->
+# localhost:8000 in development, and the backend must accept it.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[config.FRONTEND_ORIGIN],
+    allow_origins=config.FRONTEND_ORIGINS,
     allow_credentials=False,  # auth is by X-Session-ID header, not cookies
     allow_methods=["GET", "POST"],
     allow_headers=["*"],

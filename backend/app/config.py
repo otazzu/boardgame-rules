@@ -27,7 +27,26 @@ load_dotenv(BACKEND_DIR / ".env")
 DATABASE_URL = os.environ.get(
     "DATABASE_URL", "postgresql://boardgame:boardgame@localhost:5432/boardgame"
 )
-FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:3000")
+
+
+def parse_origins(raw: str) -> list[str]:
+    """Parse a comma-separated FRONTEND_ORIGIN list into clean CORS origins.
+
+    Browsers send the Origin header without a trailing slash and without
+    duplicates, so trim whitespace, strip trailing slashes, drop blanks and
+    dedupe while keeping the declaration order.
+    """
+    origins: list[str] = []
+    for item in raw.split(","):
+        origin = item.strip().rstrip("/")
+        if origin and origin not in origins:
+            origins.append(origin)
+    return origins
+
+
+FRONTEND_ORIGINS = parse_origins(
+    os.environ.get("FRONTEND_ORIGIN", "http://localhost:3000")
+)
 
 # --- LLM / embeddings ---
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
