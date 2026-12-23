@@ -7,10 +7,13 @@
 #   already indexed, so later deploys are a fast no-op on the LLM API).
 # - Render enables uv automatically because backend/uv.lock is in the
 #   service root (rootDir: backend).
+# - Free tier: Frankfurt is Render's only EU region. The region is immutable
+#   after creation, so a change here requires a new service.
 services:
   - type: web
     name: boardgame-rules-api
     runtime: python
+    region: frankfurt
     plan: free
     rootDir: backend
     buildCommand: uv sync --locked && uv run python -m app.ingest
