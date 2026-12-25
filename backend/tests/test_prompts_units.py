@@ -17,10 +17,11 @@ def test_prefilter_guides_against_false_ambiguity():
     assert "NO uses ambigua solo porque la frase sea corta" in system
 
 
-def test_system_block_is_cacheable_static_prefix():
+def test_system_block_contains_title_and_glossary():
     block = prompts.build_system_block("Catan", ["carretera", "ciudad"])
     assert len(block) == 1
-    assert block[0]["cache_control"] == {"type": "ephemeral"}
+    assert set(block[0]) == {"type", "text"}
+    assert block[0]["type"] == "text"
     assert "Catan" in block[0]["text"]
     assert "carretera" in block[0]["text"]
 

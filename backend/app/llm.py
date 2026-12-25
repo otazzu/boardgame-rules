@@ -176,20 +176,14 @@ class AnthropicClient:
 
         usage = final.usage or {}
         log.info(
-            "llm usage: input=%s cache_creation=%s cache_read=%s output=%s",
+            "llm usage: input=%s output=%s",
             getattr(usage, "input_tokens", None),
-            getattr(usage, "cache_creation_input_tokens", None),
-            getattr(usage, "cache_read_input_tokens", None),
             getattr(usage, "output_tokens", None),
         )
         yield Finish(
             stop_reason=final.stop_reason,
             usage={
                 "input_tokens": getattr(usage, "input_tokens", 0),
-                "cache_creation_input_tokens": getattr(
-                    usage, "cache_creation_input_tokens", 0
-                ),
-                "cache_read_input_tokens": getattr(usage, "cache_read_input_tokens", 0),
                 "output_tokens": getattr(usage, "output_tokens", 0),
             },
             final_citations=self._extract_citations(final),

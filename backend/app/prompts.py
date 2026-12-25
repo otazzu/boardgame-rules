@@ -1,8 +1,7 @@
 """Prompt building for the rulebook assistant.
 
 Prompts are plain data here (no API calls), so they can be unit-tested
-and kept free of secrets. The static prefix (system + glossary) is built
-with a single cache_control breakpoint for Anthropic prompt caching.
+and kept free of secrets.
 """
 
 from __future__ import annotations
@@ -26,18 +25,13 @@ SYSTEM_TEMPLATE = (
 
 
 def build_system_block(game_title: str, glossary: list[str] | None = None) -> list[dict]:
-    """Static system prefix (instructions + glossary) with prompt-cache breakpoint.
-
-    `cache_control` is applied to the single static block so repeated turns
-    reuse the cached prefix (Anthropic minimum is 512 tokens; the breakpoint
-    is harmless below it).
-    """
+    """Static system prefix (instructions + optional glossary)."""
     text = SYSTEM_TEMPLATE.format(game_title=game_title)
     if glossary:
         text += "\n\nGlosario de términos del juego:\n" + "\n".join(
             f"- {term}" for term in glossary
         )
-    return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
+    return [{"type": "text", "text": text}]
 
 
 PREFILTER_TEMPLATE = (
