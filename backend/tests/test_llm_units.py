@@ -120,6 +120,7 @@ def test_answer_stream_records_event_and_block_diagnostics():
     assert seen[0]["thinking"] == {"type": "disabled"}
     assert out[0].text == "hola"
     finish = out[-1]
+    assert finish.usage == {"input_tokens": 1, "output_tokens": 2}
     assert finish.stop_reason == "max_tokens"
     assert finish.block_types == ["thinking", "text"]
     assert finish.final_text_chars == 4
