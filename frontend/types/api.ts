@@ -25,6 +25,8 @@ export interface Citation {
   page: number;
   /** Exact quoted fragment, used for highlighting in the PDF viewer. */
   cited_text: string;
+  /** Page-local reading order of the cited paragraph (top to bottom). */
+  order?: number;
 }
 
 export type MessageRole = "user" | "assistant";
@@ -53,7 +55,7 @@ export interface CurrentConversation {
 export type ChatSSEEvent =
   | { type: "meta"; conversation_id: string }
   | { type: "delta"; text: string }
-  | { type: "citation"; index: number; page: number; cited_text: string }
+  | { type: "citation"; index: number; page: number; cited_text: string; order?: number }
   | { type: "fallback"; message: string }
   | { type: "done" };
 
