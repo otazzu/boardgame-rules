@@ -126,12 +126,21 @@ def test_successful_stream_with_citation():
     assert [f[0] for f in frames] == ["meta", "delta", "citation", "delta", "done"]
     assert frames[2] == (
         "citation",
-        {"index": 1, "page": 3, "cited_text": "Cada turno se divide en 3 partes."},
+        {
+            "index": 1,
+            "page": 3,
+            "cited_text": "Cada turno se divide en 3 partes.",
+            "order": 1,
+        },
     )
     assistant = [m for m in store.messages if m["role"] == "assistant"][0]
     assert assistant["text"] == "Un turno tiene 3 partes."
     assert assistant["citations"] == [
-        {"page": 3, "cited_text": "Cada turno se divide en 3 partes."}
+        {
+            "page": 3,
+            "cited_text": "Cada turno se divide en 3 partes.",
+            "order": 1,
+        }
     ]
     assert assistant["status"] == "ok"
 

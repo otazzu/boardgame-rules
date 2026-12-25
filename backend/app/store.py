@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import uuid
 
+from app.citations import order_from_paragraphs, sort_citations
 from app.db import connect
 
 
@@ -109,9 +110,7 @@ class Store:
                 "WHERE conversation_id = %s ORDER BY id ASC",
                 (row[0],),
             ).fetchall()
-        return {
-            "conversation_id": str(row[0]),
-            "messages": [
+            messages = [
                 {
                     "role": r[0],
                     "text": r[1],
@@ -119,8 +118,49 @@ class Store:
                     "status": r[3],
                 }
                 for r in rows
-            ],
-        }
+            ]
+            self._backfill_citation_order(conn, game_id, messages)
+        for message in messages:
+            if message["citations"]:
+                message["citations"] = sort_citations(message["citations"])
+        return {"conversation_id": str(row[0]), "messages": messages}
+
+    @staticmethod
+    def _backfill_citation_order(conn, game_id: str, messages: list[dict]) -> None:
+        """Attach `order` to old citations using the stored page paragraphs.
+
+        New citations already carry their paragraph order. Conversations
+        saved before that field existed are enriched read-only from the
+        database so same-page badges stay in reading order.
+        """
+        missing = [
+            c
+            for m in messages
+            for c in (m.get("citations") or [])
+            if isinstance(c, dict) and c.get("order") is None
+        ]
+        if not missing:
+            return
+        rows = conn.execute(
+            "SELECT paragraphs FROM document_chunks WHERE game_id = %s",
+            (game_id,),
+        ).fetchall()
+        by_page: dict[int, list[dict]] = {}
+        for (paragraphs,) in rows:
+            for paragraph in paragraphs or []:
+                page = paragraph.get("page")
+                if page is None:
+                    continue
+                by_page.setdefault(int(page), []).append(paragraph)
+        for citation in missing:
+            page = citation.get("page")
+            if page is None:
+                continue
+            order = order_from_paragraphs(
+                str(citation.get("cited_text", "")), by_page.get(int(page), [])
+            )
+            if order is not None:
+                citation["order"] = order
 
     def log_security_event(
         self, session_id: str, game_id: str, kind: str, detail: str = ""

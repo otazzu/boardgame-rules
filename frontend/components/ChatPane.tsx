@@ -57,13 +57,14 @@ export default function ChatPane({
   }, [messages]);
 
   /**
- * Order citations by rulebook page (left to right), keeping the
- * backend's original index as tie-breaker for citations on the
- * same page.
- */
-function byPageOrder(a: Citation, b: Citation): number {
-  return a.page - b.page || (a.index ?? 0) - (b.index ?? 0);
-}
+   * Order citations by rulebook page (left to right) and, within a page,
+   * by the paragraph's top-to-bottom reading order, keeping the backend's
+   * original index as tie-breaker.
+   */
+  function byPageOrder(a: Citation, b: Citation): number {
+    const order = (c: Citation) => c.order ?? c.index ?? 0;
+    return a.page - b.page || order(a) - order(b);
+  }
 
 /** Mutate the last assistant message (streaming target). */
   const updateLastAssistant = useCallback(
@@ -136,6 +137,7 @@ function byPageOrder(a: Citation, b: Citation): number {
                     index: event.index,
                     page: event.page,
                     cited_text: event.cited_text,
+                    ...(event.order !== undefined ? { order: event.order } : {}),
                   },
                 ],
               }));

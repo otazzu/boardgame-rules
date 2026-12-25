@@ -19,7 +19,12 @@ import json
 import logging
 
 from app import config, prompts, security
-from app.citations import SearchBlock, resolve_citations, search_result_block
+from app.citations import (
+    SearchBlock,
+    resolve_citations,
+    search_result_block,
+    sort_citations,
+)
 
 log = logging.getLogger("app.chat")
 
@@ -33,7 +38,10 @@ def _build_search_results(game_title: str, chunks) -> list[dict]:
     """Turn retrieved chunks into search_result descriptors for Claude + resolver."""
     results: list[dict] = []
     for chunk in chunks:
-        blocks = [SearchBlock(page=p["page"], text=p["text"]) for p in chunk.paragraphs]
+        blocks = [
+            SearchBlock(page=p["page"], text=p["text"], order=p.get("index"))
+            for p in chunk.paragraphs
+        ]
         results.append(
             {
                 "blocks": blocks,
@@ -159,14 +167,14 @@ def chat_stream(
         if citation in emitted_citations:
             return
         emitted_citations.append(citation)
-        yield sse_frame(
-            "citation",
-            {
-                "index": len(emitted_citations),
-                "page": citation["page"],
-                "cited_text": citation["cited_text"],
-            },
-        )
+        payload = {
+            "index": len(emitted_citations),
+            "page": citation["page"],
+            "cited_text": citation["cited_text"],
+        }
+        if "order" in citation:
+            payload["order"] = citation["order"]
+        yield sse_frame("citation", payload)
 
     try:
         for event in llm.answer_stream(system, messages):
@@ -276,6 +284,10 @@ def chat_stream(
         yield sse_frame("delta", {"text": "".join(buffer)})
     store.append_message(cid, "user", message, status="ok")
     store.append_message(
-        cid, "assistant", "".join(answer_parts), citations=emitted_citations, status="ok"
+        cid,
+        "assistant",
+        "".join(answer_parts),
+        citations=sort_citations(emitted_citations),
+        status="ok",
     )
     yield sse_frame("done")

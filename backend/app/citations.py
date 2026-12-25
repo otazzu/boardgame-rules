@@ -19,6 +19,9 @@ class SearchBlock:
 
     page: int
     text: str
+    # 1-based reading order of the paragraph within its page. Citations
+    # carry it so the UI can order same-page badges top-to-bottom.
+    order: int | None = None
 
 
 def search_result_block(blocks: list[SearchBlock], *, source: str, title: str) -> dict:
@@ -57,19 +60,59 @@ def resolve_citations(
         # span two pages, and a citation concatenating paragraphs from
         # different pages would match no single page's text (it fails the
         # evaluator's verification and cannot be highlighted in the viewer).
-        segments: list[tuple[int, list[str]]] = []
+        segments: list[tuple[int, list[SearchBlock]]] = []
         for b in blocks[start:end]:
             if segments and segments[-1][0] == b.page:
-                segments[-1][1].append(b.text)
+                segments[-1][1].append(b)
             else:
-                segments.append((b.page, [b.text]))
-        for page, texts in segments:
-            cited_text = "\n".join(texts).strip()
+                segments.append((b.page, [b]))
+        for page, page_blocks in segments:
+            cited_text = "\n".join(block.text for block in page_blocks).strip()
             if not cited_text:
                 continue
             key = (page, cited_text)
             if key in seen:
                 continue
             seen.add(key)
-            resolved.append({"page": page, "cited_text": cited_text})
+            citation = {"page": page, "cited_text": cited_text}
+            order = page_blocks[0].order
+            if order is not None:
+                citation["order"] = order
+            resolved.append(citation)
     return resolved
+
+
+def sort_citations(citations: list[dict]) -> list[dict]:
+    """Canonical order: by page, then top-to-bottom paragraph order.
+
+    Citations without `order` keep their relative position at the end of
+    their page, so legacy data never jumps ahead of ordered citations.
+    """
+    return sorted(
+        citations,
+        key=lambda c: (
+            int(c.get("page", 0)),
+            c.get("order") is None,
+            c.get("order") if c.get("order") is not None else 0,
+        ),
+    )
+
+
+def order_from_paragraphs(cited_text: str, paragraphs: list[dict]) -> int | None:
+    """Find the page-local paragraph index whose text opens a citation.
+
+    Used to backfill `order` for citations stored before the field existed
+    (old conversations in the database), without calling any LLM API.
+    """
+    text = cited_text.strip()
+    if not text:
+        return None
+    ordered = sorted(paragraphs, key=lambda p: p.get("index", 0))
+    for paragraph in ordered:
+        ptext = str(paragraph.get("text", "")).strip()
+        if not ptext or not text.startswith(ptext):
+            continue
+        index = paragraph.get("index")
+        if isinstance(index, (int, float)):
+            return int(index)
+    return None
